@@ -1,8 +1,10 @@
 import {createServer} from 'node:http'
 import {networkInterfaces} from 'node:os'
 import {randomBytes} from 'node:crypto'
-import {readFileSync} from 'node:fs'
+import {existsSync,readFileSync,writeFileSync,renameSync,unlinkSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
+import {live} from './live.js'
+import {roomAt} from './src/geography.js'
 import {variants} from './src/variants.js'
 
 const presenceMs = 90_000
@@ -17,9 +19,21 @@ function problem(status, message) {
 
 export function lobbies(now = Date.now) {
   const rooms = new Map()
+  function remove(room,token){
+    room.members.get(token).socket?.close(4001)
+    room.members.delete(token)
+    room.dirty=true
+  }
+  function seat(input){
+    const room=rooms.get(input?.code)
+    if(!room)return
+    prune(input.code,room,now())
+    const member=room.members.get(input.token)
+    if(member)return {room,member}
+  }
   function prune(code, room, time) {
     for (const [token, member] of room.members) {
-      if (time - member.seen >= presenceMs) room.members.delete(token)
+      if (time - member.seen >= presenceMs) remove(room,token)
     }
     if (!room.members.size && time - room.active >= emptyMs) rooms.delete(code)
   }
@@ -49,31 +63,48 @@ export function lobbies(now = Date.now) {
         if (rooms.size >= maxRooms) sweep()
         if (rooms.size >= maxRooms) problem(503, 'All lobbies are busy. Please try again later.')
         do { code = randomBytes(6).toString('hex').toUpperCase() } while (rooms.has(code))
-        room = {members:new Map(), active:time}
+        room = {members:new Map(), active:time, events:[],mill:false}
         rooms.set(code, room)
       }
       if (room.members.size >= maxPlayers) problem(409, 'This lobby is full.')
       token = randomBytes(24).toString('hex')
-      room.members.set(token, {id:randomBytes(8).toString('hex'), name, variant, seen:time})
+      const occupied=new Set(Array.from(room.members.values(),m=>m.slot))
+      let slot=0
+      while(occupied.has(slot))slot++
+      room.members.set(token, {slot,id:randomBytes(8).toString('hex'), name, variant, seen:time})
     }
     const self = room.members.get(token)
     if (!self) problem(401, 'Your place in this lobby expired.')
     if (action === 'leave') {
-      room.members.delete(token)
+      remove(room,token)
       room.active = time
       return {left:true}
     }
     room.active = self.seen = time
-    const players = Array.from(room.members.values(), ({id,name,variant}) => ({id,name,variant}))
-    return {code, self:self.id, players, ...(action === 'pulse' ? {} : {token})}
+    const players = Array.from(room.members.values(), ({id,name,variant,pose}) => ({id,name,variant,room:pose?roomAt(pose[0],pose[2]):null}))
+    return {code, self:self.id, slot:self.slot, players, ...(action === 'pulse' ? {} : {token})}
   }
-  return {handle,sweep}
+  // Carry seats across a graceful container replacement without persisting
+  // sockets or trusting stale positions in the next version of the map.
+  function snapshot(){
+    sweep()
+    return JSON.stringify([...rooms].map(([code,{active,mill,members}])=>[
+      code,active,mill,Array.from(members,([token,{id,name,variant,seen,slot}])=>[token,{id,name,variant,seen,slot}])
+    ]))
+  }
+  function restore(json){
+    for(const [code,active,mill,entries] of JSON.parse(json)){
+      rooms.set(code,{active,mill,events:[],members:new Map(entries)})
+    }
+    sweep()
+  }
+  return {handle,sweep,seat,snapshot,restore}
 }
 
 // Run the same service for local play, phones on the LAN and production.
-// Only the bundled page and the four lobby operations are served.
-export function makeServer({html = readFileSync(new URL('./dist/index.html',import.meta.url)), origin} = {}) {
-  const store = lobbies()
+
+export function makeServer({html = readFileSync(new URL('./dist/index.html',import.meta.url)), origin, store=lobbies()} = {}) {
+  const version=html.toString('utf8',0,512).match(/name="hamsti-version" content="([a-f0-9]+)"/)?.[1]
   const attempts = new Map()
   const cleanup = setInterval(()=>{
     store.sweep()
@@ -95,6 +126,7 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
         res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Content-Length':html.length})
         return res.end(req.method === 'HEAD' ? undefined : html)
       }
+      if(path==='/api/version'&&req.method==='GET')return reply(200,{version})
       const match = /^\/api\/lobby\/(create|join|pulse|leave)$/.exec(path)
       if (!match) problem(404,'Unknown path.')
       if (req.method !== 'POST') problem(405,'Use POST.')
@@ -126,6 +158,7 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
       reply(e.status||500,{error:e.status?e.message:'Lobby service unavailable.'})
     }
   })
+  live(server,store,origin)
   server.on('close',()=>clearInterval(cleanup))
   return server
 }
@@ -134,7 +167,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port=Number(process.env.PORT||5174)
   const lan=process.argv.includes('--lan')
   const host=lan?'0.0.0.0':'127.0.0.1'
-  makeServer({origin:process.env.PUBLIC_ORIGIN}).listen(port,host,()=>{
+  const store=lobbies(),path=process.env.HAMSTI_SNAPSHOT
+  if(path){
+    if(existsSync(path)){
+      store.restore(readFileSync(path,'utf8'))
+      unlinkSync(path)
+    }
+    process.once('SIGTERM',()=>{
+      writeFileSync(path+'.new',store.snapshot(),{mode:0o600})
+      renameSync(path+'.new',path)
+      process.exit(0)
+    })
+  }
+  makeServer({origin:process.env.PUBLIC_ORIGIN,store}).listen(port,host,()=>{
     if (!lan) console.log('Hamsti at http://127.0.0.1:'+port+'/')
     else {
       console.log('Open the same address on all devices on your Wi-Fi to share invites.')

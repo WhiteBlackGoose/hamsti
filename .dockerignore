@@ -5,3 +5,6 @@
 !src/variants.js
 !dist/
 !dist/index.html
+!live.js
+!package-lock.json
+!src/geography.js

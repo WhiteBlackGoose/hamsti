@@ -131,10 +131,10 @@ export function strands(parent,mat,count,generate){
   mesh(parent,mat,pos,norms,colors)
 }
 
-export function coat(parent,neck,pearl,mobile,variant){
+export function coat(parent,neck,pearl,mobile,variant,remote){
   const palette=palettes[variant],{charcoal,snow}=palette
   const mat=furMaterial(neck)
-  const rows=104,cols=108,total=(rows+1)*cols
+  const rows=remote?44:104,cols=remote?48:108,total=(rows+1)*cols
   const pos=new Float32Array(total*3),norms=new Float32Array(total*3),tints=new Float32Array(total*3)
   const index=[],p=v(),n=v()
   for(let i=0;i<=rows;i++)for(let j=0;j<cols;j++){
@@ -145,7 +145,7 @@ export function coat(parent,neck,pearl,mobile,variant){
     if(i<rows)index.push(a,a+cols,b,b,a+cols,b+cols)
   }
   mesh(parent,mat,pos,norms,tints,index)
-  strands(parent,mat,pearl?26000:mobile?53500:98500,(p,n,d)=>{
+  strands(parent,mat,remote?(mobile?5800:14500):pearl?26000:mobile?53500:98500,(p,n,d)=>{
     // Distribute by girth so the small nose and tail don't get oversized tufts.
     const t=.5+Math.asin(rand(-1,1))/Math.PI
     const a=rand(0,tau)
@@ -163,6 +163,6 @@ export function coat(parent,neck,pearl,mobile,variant){
     if(fleck<.104&&y>.56)color.lerp(charcoal,.67)
     else if(fleck>.928)color.lerp(snow,.128)
     color.multiplyScalar(rand(.62,1.33))
-    return {color,length,width:rand(.0021,.0058)*(.57+.43*short),lift}
+    return {color,length,width:rand(.0021,.0058)*(remote?1.6:1)*(.57+.43*short),lift}
   })
 }

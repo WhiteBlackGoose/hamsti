@@ -1,3 +1,5 @@
+import {once} from 'node:events'
+import WebSocket from 'ws'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
@@ -81,4 +83,74 @@ test('HTTP invite page, create/join/pulse/leave and origin checks',async t=>{
   assert.equal((await send('/api/lobby/create','{}','https://example.org')).status,403)
   assert.equal((await send('/api/lobby/create','?')).status,400)
   assert.equal((await send('/api/lobby/create','x'.repeat(2049))).status,413)
+})
+
+test('graceful update retains seats, coats and lobbies but discards live transforms',()=>{
+  let t=1000
+  const lobby=lobbies(()=>t)
+  const me=lobby.handle('create',{name:'Berry',variant:1})
+  const other=lobby.handle('join',{name:'Flower',code:me.code,variant:4})
+  lobby.seat(me).member.pose=[-8,0,-42,0,0,0,0,0,0]
+  assert.equal(lobby.handle('pulse',other).players[0].room,'Berry Bakery')
+  const next=lobbies(()=>t)
+  next.restore(lobby.snapshot())
+  const roster=next.handle('pulse',me)
+  assert.equal(roster.players.length,2)
+  assert.equal(roster.players[0].room,null)
+  assert.equal(roster.self,me.self)
+  assert.equal(next.handle('pulse',other).slot,other.slot)
+  t+=100000
+  assert.throws(()=>next.handle('pulse',me),{status:401})
+})
+
+
+test('live movement, shared effects, isolation and removal',{timeout:5000},async t=>{
+  const origin='https://hamsti.wbg.gg',store=lobbies()
+  const server=makeServer({html:Buffer.from('test'),origin,store})
+  const sockets=[]
+  t.after(()=>{
+    sockets.forEach(s=>s.terminate())
+    server.close()
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const host=store.handle('create',{name:'Honey',variant:1})
+  const friend=store.handle('join',{name:'Pepper',variant:4,code:host.code})
+  const stranger=store.handle('create',{name:'Pearl',variant:2})
+  assert.notEqual(host.slot,friend.slot)
+  async function connect({code,token}){
+    const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/live',{origin})
+    sockets.push(ws)
+    await once(ws,'open')
+    ws.send(JSON.stringify({code,token}))
+    return ws
+  }
+  async function packet(ws,match){
+    while(true){
+      const [data]=await once(ws,'message')
+      const msg=JSON.parse(data)
+      if(match(msg))return msg
+    }
+  }
+  const invalid=await connect({...friend,token:stranger.token})
+  assert.equal((await once(invalid,'close'))[0],4001)
+  const a=await connect(host),b=await connect(friend),c=await connect(stranger)
+  const pose=[-.75,.052,6.42,-.8,0,0,0,0,0]
+  a.send(JSON.stringify(pose))
+  b.send(JSON.stringify([1,...pose.slice(1)]))
+  c.send(JSON.stringify(pose))
+  const first=await packet(a,data=>data.players.length>=2)
+  assert.deepEqual(first.players.map(p=>p.name),['Honey','Pepper'])
+  assert.ok(!JSON.stringify(first).includes(friend.token))
+  const moved=[10,.052,-42,0,0,2,0,0,0]
+  b.send(JSON.stringify(moved))
+  b.send(JSON.stringify('bubbles'))
+  const update=await packet(a,data=>data.events.length>0)
+  assert.deepEqual(update.players[1].pose,moved)
+  assert.deepEqual(update.events,[[friend.self,'bubbles']])
+  assert.equal(store.handle('pulse',host).players[1].room,'Bubble Bay')
+  b.send(JSON.stringify([999,...pose.slice(1)]))
+  assert.equal((await once(b,'close'))[0],1008)
+  const left=await packet(a,data=>data.players.length===1)
+  assert.equal(left.players[0].id,host.self)
 })

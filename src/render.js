@@ -36,20 +36,22 @@ export function lighting(scene,renderer,mobile){
   const original=lamps.map(m=>[...m.position,m.intensity,m.distance])
   const garden=[[-11,4,-21.5,23,9],[-6,4,-13,15,8],[6,4,-13,13,9],
     [0,2.1,-13.63,9,7],[-4.7,5,-27,14,9],[10.4,3.8,-19.2,28,10],[11.3,4.7,-26,39,11]]
-  let north=false
+  const annex=[[-10,5.9,-41,36,11],[-6,4,-47,22,10],[-5,4,-34,18,9],
+    [0,3,-46,9,7],[5,4,-34,24,9],[10,4,-41,44,12],[12,4,-47,26,10]]
+  let region=0
   const violet=new T.Color(0x919ee7),cream=new T.Color(0xfff4ee)
   const cool=new T.Color(0x9ff4ff),warm=new T.Color(0xffebc3)
   return (p,time)=>{
-    const next=north?p.z<-8:p.z<-10.12
-    if(next!==north){
-      north=next
-      const offset=north?-20:0
+    const next=p.z<(region===2?-29:-30.9)?2:p.z<(region?-8:-10.12)?1:0
+    if(next!==region){
+      region=next
+      const offset=-20*region
       sun.position.z=-8+offset;sun.target.position.z=offset
       renderer.shadowMap.needsUpdate=true
       lamps.forEach((lamp,i)=>{
-        const [x,y,z,power,d]=(north?garden:original)[i]
+        const [x,y,z,power,d]=[original,garden,annex][region][i]
         lamp.position.set(x,y,z);lamp.intensity=power;lamp.distance=d
-        lamp.color.setHex(north&&i>=5?(i===5?0xb082ff:0x5fffe9):i===6?0xffaf54:0xffab5d)
+        lamp.color.setHex(region&&i>=5?(i===5?0xb082ff:0x5fffe9):i===6?0xffaf54:0xffab5d)
       })
     }
     const moon=T.MathUtils.smoothstep(p.x,-2,7)*T.MathUtils.smoothstep(-p.z,10.5,18.3)
@@ -57,7 +59,7 @@ export function lighting(scene,renderer,mobile){
     sun.color.copy(warm).lerp(cool,moon)
     sun.intensity=2.92-2.22*moon
     scene.fog.color.setHex(0xc88149).lerp(violet,moon)
-    motes.position.set(.2*Math.cos(time*.62),.14*Math.sin(time*.71),(north?-20:0)+.19*Math.sin(time*.59))
+    motes.position.set(.2*Math.cos(time*.62),.14*Math.sin(time*.71),(-20*region)+.19*Math.sin(time*.59))
   }
 }
 // Soft contact shadows and a very gentle miniature lens effect.
@@ -116,14 +118,14 @@ export function lens(renderer,scene,camera,mobile){
 // A soft overhead occlusion field grounds the bedding and little timber pieces.
 // Pip's contact patch follows the floor, including individual wood shavings.
 export function contacts(regions,actor,obstacles){
-  const size=384,height=576,field=new Uint8Array(size*height)
+  const size=384,height=816,field=new Uint8Array(size*height)
   for(const o of obstacles){
     if(o.bottom>1||o.moving)continue
     const radius=Math.hypot(o.w,o.d)+(o.r||0)+1.4
     const x0=Math.max(0,Math.floor((o.x-radius+16)*size/32)),x1=Math.min(size,Math.ceil((o.x+radius+16)*size/32))
-    const z0=Math.max(0,Math.floor((o.z-radius+32)*size/32)),z1=Math.min(height,Math.ceil((o.z+radius+32)*size/32))
+    const z0=Math.max(0,Math.floor((o.z-radius+52)*size/32)),z1=Math.min(height,Math.ceil((o.z+radius+52)*size/32))
     for(let i=x0;i<x1;i++)for(let j=z0;j<z1;j++){
-      const a=i/size*32-16-o.x,b=j/size*32-32-o.z
+      const a=i/size*32-16-o.x,b=j/size*32-52-o.z
       const x=Math.max(0,Math.abs(a*o.c-b*o.s)-o.w),z=Math.max(0,Math.abs(a*o.s+b*o.c)-o.d)
       const d=Math.max(0,Math.sqrt(x*x+z*z)-(o.r||0))
       const weight=.69*Math.exp(-d*(o.top>1?1.77:3.15))
@@ -150,7 +152,7 @@ export function contacts(regions,actor,obstacles){
       shader.fragmentShader='varying vec3 worldP; uniform vec3 pip; uniform vec2 pipDir; uniform sampler2D contactField;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 d=worldP.xz-pip.xz;
         float len=dot(d,d)-.49*pow(abs(dot(d,pipDir)),2.);
-        float ao=texture2D(contactField,(worldP.xz+vec2(16.,32.))/vec2(32.,48.)).r*exp(-1.61*max(worldP.y-.1,0.));
+        float ao=texture2D(contactField,(worldP.xz+vec2(16.,52.))/vec2(32.,68.)).r*exp(-1.61*max(worldP.y-.1,0.));
         float patchShade=.9*exp(-len*2.86)*exp(-abs(pip.y-worldP.y)*2.6);
         outgoingLight*=(1.-ao)*(1.-patchShade);
         #include <opaque_fragment>`)

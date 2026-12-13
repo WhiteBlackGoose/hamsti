@@ -116,5 +116,8 @@ export function playground(scene,rotor){
     }
     return {speed:Math.abs(speed),distance:camera.position.distanceTo(look),facing}
   }
-  return {state,run,wheelFloor,enter,ride}
+  function remoteWheel(rolling,dt){
+    if(rolling)spin.rotation.z-=dt*rolling/(r-.072)
+  }
+  return {state,run,wheelFloor,enter,ride,remoteWheel}
 }

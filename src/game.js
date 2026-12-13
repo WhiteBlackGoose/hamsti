@@ -1,3 +1,5 @@
+import {annex,gateways} from './annex.js'
+import {companions} from './multiplayer.js'
 import * as T from 'three'
 import {v,set,bake,sin,cos} from './art.js'
 import {forest} from './nature.js'
@@ -10,7 +12,7 @@ import {hamster} from './hamster.js'
 import {lighting,lens,contacts} from './render.js'
 import {move,surface,followCamera,obstacles} from './motion.js'
 const clamp=T.MathUtils.clamp
-export function game(renderer,mobile=false,variant=0){
+export function game(renderer,mobile=false,variant=0,link){
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(51,1,.12,60)
   const illuminate=lighting(scene,renderer,mobile)
@@ -20,7 +22,10 @@ export function game(renderer,mobile=false,variant=0){
   const originalCount=set.children.length
   passage()
   const sharedCount=set.children.length-originalCount
-  const toys=rooms(scene,mobile)
+  const effects=annex(scene)
+  const wingCount=set.children.length-originalCount-sharedCount
+  const toys=rooms(scene,mobile,link,effects)
+  gateways()
   const follow=followCamera(set,camera)
   const play=playground(scene,rotor)
   function region(count){
@@ -31,15 +36,32 @@ export function game(renderer,mobile=false,variant=0){
     bake(target,root)
     return target
   }
-  const home=region(originalCount),door=region(sharedCount),addition=region(set.children.length)
+  const home=region(originalCount),door=region(sharedCount),wing=region(wingCount),addition=region(set.children.length)
   const {actor,pose}=hamster(scene,false,mobile,variant)
   const sleep=clover(scene)
-  const updateContact=contacts([home,door,addition],actor,obstacles)
+  const updateContact=contacts([home,door,addition,wing],actor,obstacles)
   const render=lens(renderer,scene,camera,mobile)
   const view={yaw:0,tilt:.329,zoom:4.39}
   const p=v(0,.052,6.42),vel=v(),target=v()
   let facing=-.43,t=0
+  const friends=link&&companions(scene,camera,link,mobile)
+  if(link){
+    const side=link.slot%2?1:-1
+    p.x=side*.755
+    p.z+=Math.floor(link.slot/2)%4*1.65
+    view.yaw=side*(mobile?.54:.18)
+    if(mobile)view.zoom=5.1
+    facing=side*.84
+  }
   actor.position.copy(p)
+  function draw(dt,speed,distance){
+    if(link){
+      link.move(actor,speed,play.state)
+      const rolling=friends(t,dt,p)
+      if(play.state.area!=='wheel')play.remoteWheel(rolling,dt)
+    }
+    render(distance)
+  }
   function resize(w,h){
     renderer.setSize(w,h,false)
     camera.aspect=w/h
@@ -51,8 +73,9 @@ export function game(renderer,mobile=false,variant=0){
     play.state.heading=facing
     sleep(t)
     const axial=Math.abs(p.x)<4.8
-    home.visible=p.z>-15||axial
+    home.visible=p.z>-15||axial&&p.z>-30
     addition.visible=p.z<-5||axial
+    wing.visible=p.z<-12
     illuminate(p,t)
     if(play.state.area==='tube'){
       const ride=play.ride(actor,p,view,camera,right,forward,dt)
@@ -62,7 +85,7 @@ export function game(renderer,mobile=false,variant=0){
       toys.step(p,t,dt,play.state)
       pose(t,ride.speed,dt,actor.rotation.x)
       updateContact()
-      render(ride.distance)
+      draw(dt,ride.speed,ride.distance)
       return ride.speed
     }
     const {yaw}=view
@@ -92,8 +115,8 @@ export function game(renderer,mobile=false,variant=0){
     pose(t,speed,dt,pitch,play.state.snack)
     updateContact()
     const distance=follow(actor,view,dt)
-    render(distance)
+    draw(dt,speed,distance)
     return speed
   }
-  return {view,frame,resize,position:p,activity:play.state,interact:toys.use}
+  return {view,frame,resize,position:p,activity:play.state,interact:toys.use,rest:()=>link?.move(actor,0,play.state,true)}
 }

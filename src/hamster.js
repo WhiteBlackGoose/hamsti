@@ -25,7 +25,7 @@ function arc(parent,points,mat,r){
 }
 
 // A rolled outer edge, recessed pink inner ear and a soft, silver back.
-function pinna(head,side){
+function pinna(head,side,remote){
   const ear=group(head,side*.29,.889,-.404)
   ear.rotation.order='YXZ'
   ear.rotation.y=-side*.735
@@ -55,7 +55,7 @@ function pinna(head,side){
   g.setAttribute('color',new T.Float32BufferAttribute(tints,3))
   g.setIndex(index);g.computeVertexNormals()
   ear.add(new T.Mesh(g,down))
-  strands(ear,down,2200,(p,n,d)=>{
+  strands(ear,down,remote?320:2200,(p,n,d)=>{
     const a=rand(0,tau),r=Math.sqrt(rand())
     shape(a,r,.064-.071*r*r,p)
     n.set(sin(a)*r,cos(a)*r,1-r*r).normalize()
@@ -67,13 +67,13 @@ function pinna(head,side){
   return ear
 }
 
-function face(head,asleep){
+function face(head,asleep,remote){
   const nose=group(head,0,.446,-.877)
   ellipsoid(nose,pink,0,0,0,.047,.032,.026)
   arc(head,[v(0,.43,-.892),v(0,.404,-.884),v(0,.383,-.853)],lip,.003)
   const eyes=[],ears=[],whiskers=[]
   for(const s of [-1,1]){
-    ears.push(pinna(head,s))
+    ears.push(pinna(head,s,remote))
     ellipsoid(nose,lip,s*.022,-.001,-.022,.009,.005,.004).rotation.z=s*.7
     arc(head,[v(0,.382,-.855),v(s*.021,.375,-.852),v(s*.054,.38,-.846)],lip,.0045)
     const eye=group(head,s*.211,.638,-.672,-s*.68)
@@ -89,7 +89,7 @@ function face(head,asleep){
     }
     const pad=group(head,s*.087,.429,-.841)
     whiskers.push(pad)
-    for(let i=0;i<12;i++){
+    for(let i=0;i<12;i+=remote?3:1){
       const h=i/11,reach=rand(.29,.64)*(1-.32*Math.abs(2*h-1))
       const origin=v(s*rand(0,.049),rand(-.039,.044),rand(-.016,.005))
       const control=v(s*reach*.52,(h-.44)*.17,rand(-.154,-.062))
@@ -110,14 +110,14 @@ function face(head,asleep){
   return {eyes,ears,nose,whiskers}
 }
 
-function paws(actor){
+function paws(actor,remote){
   const feet=[]
   for(const side of [-1,1])for(const back of [false,true]){
     const foot=group(actor,side*(back?.312:.232),.114,back?.393:-.429)
     feet.push({foot,side,back})
     const scale=v(.101,.144,.123)
     ellipsoid(foot,white,0,.07,0,...scale)
-    strands(foot,down,1050,(p,n,d)=>{
+    strands(foot,down,remote?140:1050,(p,n,d)=>{
       const a=rand(0,tau),h=rand(-1,.37),r=Math.sqrt(1-h*h)
       p.set(sin(a)*r,h,cos(a)*r).multiply(scale)
       n.copy(p).divide(scale).divide(scale).normalize()
@@ -125,7 +125,7 @@ function paws(actor){
       return {color:new T.Color(0xfffaf7),length:.024,lift:.012,width:.003}
     })
     ellipsoid(foot,skin,0,-.061,-.036,.073,.043,.107)
-    for(let j=-1;j<3;j++){
+    if(!remote)for(let j=-1;j<3;j++){
       const x=(j-.5)*.032
       ellipsoid(foot,skin,x,-.071,-.116,.019,.022,.049)
       ellipsoid(foot,white,x,-.071,-.16,.009,.009,.019)
@@ -134,13 +134,13 @@ function paws(actor){
   return feet
 }
 
-export function hamster(scene,asleep=false,mobile=false,variant=0){
+export function hamster(scene,asleep=false,mobile=false,variant=0,remote=false){
   const actor=group(scene),torso=group(actor)
   const neck=group(torso,0,.56,-.27),head=group(neck,0,-.56,.27)
   actor.scale.set(...variants[variant].size)
-  coat(torso,neck,asleep,mobile,variant)
-  const {eyes,ears,nose,whiskers}=face(head,asleep)
-  const feet=asleep?[]:paws(actor)
+  coat(torso,neck,asleep,mobile,variant,remote)
+  const {eyes,ears,nose,whiskers}=face(head,asleep,remote)
+  const feet=asleep?[]:paws(actor,remote)
   // Just the tip of a dwarf hamster's tail shows through the haunches.
   ellipsoid(torso,white,0,.248,.72,.045,.042,.053)
   const shadow=new T.Mesh(new T.PlaneGeometry(1.95,2.38),new T.MeshBasicMaterial({map:haloMap,transparent:true,color:0x270f06,opacity:.68,depthWrite:false}))
@@ -192,5 +192,16 @@ export function hamster(scene,asleep=false,mobile=false,variant=0){
       }
     }
   }
-  return {actor,pose}
+  function dispose(){
+    actor.removeFromParent()
+    const shared=[skin,pink,black,dark,shine,glint,lip,white,down]
+    const owned=new Set()
+    actor.traverse(m=>{
+      if(!m.isMesh)return
+      if(m.geometry!==unit)m.geometry.dispose()
+      if(!shared.includes(m.material))owned.add(m.material)
+    })
+    for(const mat of owned)mat.dispose()
+  }
+  return {actor,pose,dispose}
 }

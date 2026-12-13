@@ -6,6 +6,9 @@ services:
       dockerfile: deploy/Dockerfile
     environment:
       PUBLIC_ORIGIN: https://hamsti.wbg.gg
+      HAMSTI_SNAPSHOT: /state/lobbies.json
+    volumes:
+      - lobby_state:/state
     restart: unless-stopped
     ports:
       - "127.0.0.1:17574:5174"
@@ -32,5 +35,6 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 volumes:
+  lobby_state:
   caddy_data:
   caddy_config:

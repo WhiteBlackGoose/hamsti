@@ -7,11 +7,11 @@ import {soundscape} from './sound.js'
 
 const get=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'),hint=get('hint'),loading=get('loading')
-function start(variant,name){
+function start(variant,name,link){
   const renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})
   const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
   document.body.classList.toggle('touch',touch)
-  const {frame,resize,view,position,activity,interact}=game(renderer,touch,variant)
+  const {frame,resize,view,position,activity,interact,rest}=game(renderer,touch,variant,link)
   const narrate=story(get('caption'),name),audio=soundscape()
   audio.start()
   const mute=get('sound'),pause=get('pause'),resume=get('resume'),status=get('activity')
@@ -53,6 +53,7 @@ function start(variant,name){
     document.body.classList.toggle('paused',paused)
     label(pause,paused?'Resume':'Pause','Esc')
     if(paused){
+      rest()
       cancelAnimationFrame(request)
       resume.focus({preventScroll:true})
     }else{
@@ -62,11 +63,12 @@ function start(variant,name){
       request=requestAnimationFrame(update)
     }
   }
+  document.addEventListener('hamsti-update',()=>setPause(true))
   mute.onclick=toggleMute
   pause.onclick=()=>setPause(!paused)
   resume.onclick=()=>setPause(false)
   addEventListener('keydown',e=>{
-    if(e.metaKey||e.ctrlKey||e.altKey)return
+    if(e.metaKey||e.ctrlKey||e.altKey||get('update').open)return
     if(e.code==='Escape'||e.code==='KeyP'){
       if(!e.repeat)setPause(!paused)
       return
@@ -112,10 +114,10 @@ function start(variant,name){
   }
   request=requestAnimationFrame(update)
 }
-lobby((variant,name)=>{
+lobby((variant,name,link)=>{
   get('welcome').hidden=true
   get('gameUI').hidden=false
-  try { start(variant,name) }
+  try { start(variant,name,link) }
   catch(e) {
     get('gameUI').hidden=true
     get('welcome').hidden=false

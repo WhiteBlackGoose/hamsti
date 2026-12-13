@@ -1,3 +1,5 @@
+import {watchVersion,takeSeat} from './update.js'
+import {channel} from './multiplayer.js'
 import {variants} from './variants.js'
 import scene from '../assets/home.webp'
 import pebble from '../assets/hamsti-0.webp'
@@ -43,7 +45,7 @@ export function lobby(start){
   const form=get('profile'),code=get('code'),nickname=get('nickname'),error=get('formError')
   const invite=get('invite'),copy=get('copy'),network=get('network'),submit=get('confirm')
   const url=new URL(location.href)
-  let mode,profile,session,timer,busy=false,leaving=false,roster=''
+  let link,myId,slot,liveStatus='',mode,profile,session,timer,busy=false,leaving=false,roster=''
   get('homeScene').style.backgroundImage='url("'+scene+'")'
   variants.forEach(({name},i)=>{
     get('lineup').append(portrait(i))
@@ -84,16 +86,18 @@ export function lobby(start){
     if(url.searchParams.has('lobby') && url.protocol!=='file:')history.replaceState(null,'',url.pathname)
   }
 
-  function display({players,self}){
-    network.textContent=''
+  function display({players,self,slot:seat}){
+    myId=self;slot=seat
+    link?.update(self)
+    network.textContent=liveStatus
     const key=JSON.stringify([self,players])
     if(key===roster)return
     roster=key
     get('count').textContent=players.length+(players.length===1?' player':' players')
-    get('members').replaceChildren(...players.map(({id,name,variant})=>{
+    get('members').replaceChildren(...players.map(({id,name,variant,room})=>{
       const li=document.createElement('li'),text=document.createElement('bdi'),tag=document.createElement('small')
       text.textContent=name
-      tag.textContent=variants[variant].name
+      tag.textContent=variants[variant].name+' · '+(room||'Lobby')
       if(id===self)text.append(' (you)')
       li.append(portrait(variant),text,tag)
       return li
@@ -124,6 +128,7 @@ export function lobby(start){
         network.textContent=e.status===404?'Lobby closed':'Lobby full'
         get('members').replaceChildren()
         copy.disabled=invite.disabled=true
+        link?.close()
         session=null
       } else {
         network.textContent='Reconnecting…'
@@ -137,10 +142,11 @@ export function lobby(start){
 
   function enter(){
     if(mode!=='solo'){
+      if(session)link=channel(session,myId,slot,text=>{network.textContent=liveStatus=text})
       get('pauseDetails').append(get('details'))
       get('quit').textContent='Leave lobby'
     }
-    start(profile.variant,mode==='solo'?'Pip':profile.name)
+    start(profile.variant,mode==='solo'?'Pip':profile.name,link)
   }
   form.onsubmit=async e=>{
     e.preventDefault()
@@ -191,6 +197,7 @@ export function lobby(start){
   function disconnect(){
     if(leaving)return
     leaving=true
+    link?.close()
     clearTimeout(timer)
     if(session)request('leave',session).catch(()=>{})
   }
@@ -200,8 +207,44 @@ export function lobby(start){
     location.replace(new URL(url.pathname,url).href)
   }
   addEventListener('pagehide',e=>{if(!e.persisted)disconnect()})
+  watchVersion(()=>{
+    if(!session&&mode!=='solo')return
+    const playing=!get('gameUI').hidden
+    if(!session&&!playing)return
+    leaving=true
+    clearTimeout(timer)
+    link?.close()
+    return {session,profile,playing}
+  })
+  const saved=takeSeat()
+  if(saved?.playing&&!saved.session){
+    mode='solo';profile=saved.profile
+    enter()
+    return
+  }
   if(url.searchParams.has('lobby')){
     code.value=readCode(url.searchParams.get('lobby'))
     select('join')
+    if(saved?.session?.code===code.value){
+      const previous=saved.session
+      nickname.value=saved.profile.name
+      form.elements.variant.value=String(saved.profile.variant)
+      submit.disabled=get('back').disabled=true
+      submit.textContent='Returning to lobby…'
+      request('pulse',previous).then(result=>{
+        session=previous;profile=saved.profile
+        invite.value=url.href
+        get('roomCode').textContent=result.code
+        display(result)
+        form.hidden=true
+        get('waiting').hidden=false
+        schedule(2200)
+        if(saved.playing)enter()
+      }).catch(e=>{
+        error.textContent=e.message
+        submit.textContent='Join lobby'
+        submit.disabled=get('back').disabled=false
+      })
+    }
   }
 }

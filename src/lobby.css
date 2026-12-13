@@ -71,3 +71,8 @@ fieldset,legend{border:0;padding:0;min-width:0}
   #lineup{width:min(100%,138vh);margin:1vh auto 5vh}
   .subtle{margin-top:5px}
 }
+#update{position:fixed;inset:0;text-align:center;color:#fff4db;width:min(410px,90vw);padding:30px}
+#update::backdrop{background:#1b1009a8;backdrop-filter:blur(7px)}
+#update h1{font-size:29px;margin:0}
+#update p{margin:18px 0 24px}
+#update strong{color:#ffd480;font-variant-numeric:tabular-nums}

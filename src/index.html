@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="hamsti-version" content="BUILD_VERSION">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Hamsti · Hamster Paradise</title>
 <style>
@@ -104,7 +105,7 @@ section{touch-action:pan-y}
       <div class="row"><span id="count" aria-live="polite"></span><span id="network" role="status"></span></div>
       <ul id="members"></ul>
     </div>
-    <p class="note">You share a lobby. Everyone explores on their own.</p>
+    <p class="note">Enter together to see each other. Pause to find your friends by room.</p>
     <button id="play" class="primary">Explore home</button>
     <button id="leave" class="subtle">Leave lobby</button>
   </div>
@@ -130,7 +131,7 @@ section{touch-action:pan-y}
 <div id="pauseLayer" hidden>
 <section aria-labelledby="pausedTitle" role="dialog">
 <h1 id="pausedTitle">Paused</h1>
-<p>Walk through the castle gate. Follow the sun to Honey Hollow or the moon to Moonlight Grove. Cross between them by tube or climb up to the bridge.</p>
+<p>Walk through the castle gate. Follow the sun to Honey Hollow or the moon to Moonlight Grove. Walk under the high bridge to Berry Bakery or Bubble Bay.</p>
 <p id="controls">Walk with WASD or the arrow keys. Drag to look around, scroll to zoom and press Space when an action appears.</p>
 <p id="touchHelp">Use the stick to walk. Drag to look, pinch to zoom and tap the camera to face forward. Tap the gold button when you’re close to a toy.</p>
 <div id="pauseDetails"></div>
@@ -139,6 +140,11 @@ section{touch-action:pan-y}
 </section>
 </div>
 </div>
+<dialog id="update" class="card" aria-labelledby="updateTitle">
+  <h1 id="updateTitle">A new Hamsti is ready</h1>
+  <p>The game will reload in <strong id="seconds">15</strong> seconds.</p>
+  <button id="proceed" class="primary" autofocus>Proceed</button>
+</dialog>
 <script src="game.js"></script>
 </body>
 </html>

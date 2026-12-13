@@ -1,3 +1,4 @@
+import {roomAt} from './geography.js'
 import * as T from 'three'
 import {set,group,v,tau,pi,sin,cos,rand,pick,wood,dark,box,cyl,stick,ball,ring,shape,shadow,glow,plain,brass,timber,moss,ground,light,green,bake} from './art.js'
 import {solid,roundSolid,walks} from './motion.js'
@@ -89,14 +90,13 @@ export function passage(){
 
 function walls(){
   box(set,0,-.106,-20.56,32,.204,21,0xc4915a,ground)
-  solid(0,-31,32,.39)
   for(const s of [-1,1]){
     const night=s>0
     const color=()=>night?pick([0x223555,0x29315b,0x283860]):pick([0x865130,0x744024,0x8b542a])
     solid(s*15.96,-20.51,.381,21)
-    for(let j=0;j<2;j++){
-      const g=j?turn(s*16,0,-20.52,-s*pi/2):turn(s*8,0,-31)
-      const n=j?24:18,w=j?21:16
+    {
+      const g=turn(s*16,0,-20.52,-s*pi/2)
+      const n=24,w=21
       for(let i=0;i<n;i++){
         const X=(i+.5)*w/n-w/2
         box(g,X,4.27,0,w/n-.011,8.71,.19,color())
@@ -251,7 +251,10 @@ function bedding(mobile){
       if(s>0)mushroom(x*s+.23,z,rand(.94,1.8))
       else flower(x*s+.16,z,rand(1.11,2.32))
     }
-    for(let i=0;i<19;i++)plant(set,s*rand(1,15),.012,rand(-30.55,-29.74),rand(.71,1.74),11,0)
+    for(let i=0;i<19;i++){
+      const x=rand(1,15)
+      if(Math.abs(x-3.5)>1.83)plant(set,s*x,.012,rand(-30.55,-29.74),rand(.71,1.74),11,0)
+    }
     twine(set,v(s*.44,7.53,-15.99),v(s*15.51,7.71,-11.1),2.46,17)
     twine(set,v(s*.44,7.07,-27.72),v(s*15.53,7.64,-23.67),1.656,17)
     twine(set,v(s*15.53,7.71,-10.52),v(s*15.53,7.54,-23.67),2.77,14)
@@ -453,7 +456,7 @@ function bellStand(x,z){
   roundSolid(x,z,.264,1.6)
   return bell
 }
-export function rooms(scene,mobile){
+export function rooms(scene,mobile,link,effects){
   walls();crossing();bedding(mobile)
   const moving=group(scene)
   const sails=windmill(moving),swarm=grove(moving),piano=chimes(moving)
@@ -467,29 +470,47 @@ export function rooms(scene,mobile){
   let nextAction
   function step(p,t,dt,state){
     state.action='';nextAction=null
-    state.room=p.z>-10?'Lantern Castle':p.z>-15.72&&Math.abs(p.x)<4?'The Crossroads':p.x<0?'Honey Hollow':'Moonlight Grove'
+    state.room=roomAt(p.x,p.z)
+    function fire(key,local){
+      if(key==='mill'){
+        if(local||!link)spinning=!spinning
+        millTime=0
+      }else if(key==='bell'){pulse=1;bellTime=0}
+      else effects.fire(key)
+      if(local)link?.event(key)
+      const location={mill:[-11.59,-24.266,spinning?67:55],bell:[8.676,-24.39,83],cake:[-9.96,-42,72],bubbles:[10.06,-42,86]}[key]
+      if(Math.hypot(p.x-location[0],p.z-location[1])<10)state.cue=location[2]
+    }
+    if(link){
+      spinning=link.mill
+      for(const key of link.events.splice(0))fire(key,false)
+    }
+    effects.step(t,dt,p)
     moving.visible=p.z<-5.1
     const note=n=>state.cue=n
     const floor=state.area==='floor'&&p.y<.37
-    function action(x,z,label,fn){
-      if(!floor||Math.hypot(p.x-x,p.z-z)>2.38)return
+    function action(x,z,label,fn,radius=2.38){
+      if(!floor||Math.hypot(p.x-x,p.z-z)>radius)return
       state.action=label;nextAction=fn
     }
     if(state.area==='floor'){
       const climb=climbAt(p)
       if(climb)state.hint=climb.ladder?'Keep walking to climb':'Steps to the high crossing'
+      else if(p.z<-44&&Math.abs(p.x)<4)state.hint='← Berry Bakery    ·    Bubble Bay →'
+      else if(p.z<-31&&p.z>-34.7&&Math.abs(p.x)<5)state.hint=p.x<0?'Follow the strawberries to the cake stand':'Find the pearl to blow bubbles'
+      else if(p.z<-25.42&&p.y<.4&&p.z>=-31)state.hint=p.x<0?'Through the strawberry arch to Berry Bakery':'Through the star arch to Bubble Bay'
       else if(p.z<-25.42&&p.y>2.42)state.hint='High crossing · Stairs inside, ladders outside'
       else if(p.z<-10.12&&p.z>-15.88&&Math.abs(p.x)<4)state.hint='← Honey Hollow    ·    Moonlight Grove →'
-      else if(Math.abs(p.x)<1.36&&p.z<.24&&p.z>=-10.12)state.hint='Through the castle to two more rooms'
+      else if(Math.abs(p.x)<1.36&&p.z<.24&&p.z>=-10.12)state.hint='Through the castle to four more rooms'
     }
     if(moving.visible){
       if(seesawStep(dt,p))state.hint='Walk across to tip the seesaw'
       if(ballStep(dt,p,note))state.hint='Nudge the ball to roll it'
       if(piano(dt,p,note))state.hint='Walk across the keys to play'
-      action(-11.59,-24.266,spinning?'Stop mill':'Start mill',()=>{
-        spinning=!spinning;millTime=0;note(spinning?67:55)
-      })
-      action(8.676,-24.39,'Ring moon bell',()=>{pulse=1;bellTime=0;note(83)})
+      action(-11.59,-24.266,spinning?'Stop mill':'Start mill',()=>fire('mill',true))
+      action(8.676,-24.39,'Ring moon bell',()=>fire('bell',true))
+      action(-9.96,-42,'Spin the cake',()=>fire('cake',true),4.6)
+      action(10.06,-42,'Blow bubbles',()=>fire('bubbles',true),4.8)
       rate=T.MathUtils.damp(rate,spinning?1.31:0,1.04,dt)
       sails.rotation.z-=rate*dt
       millTime+=dt;bellTime+=dt
