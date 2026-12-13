@@ -1,3 +1,4 @@
+import {onBeam} from './physics.js'
 import {annex,gateways} from './annex.js'
 import {companions} from './multiplayer.js'
 import * as T from 'three'
@@ -43,7 +44,7 @@ export function game(renderer,mobile=false,variant=0,link){
   const render=lens(renderer,scene,camera,mobile)
   const view={yaw:0,tilt:.329,zoom:4.39}
   const p=v(0,.052,6.42),vel=v(),target=v()
-  let facing=-.43,t=0
+  let facing=-.43,t=0,shared
   const friends=link&&companions(scene,camera,link,mobile)
   if(link){
     const side=link.slot%2?1:-1
@@ -55,11 +56,14 @@ export function game(renderer,mobile=false,variant=0,link){
   }
   actor.position.copy(p)
   function draw(dt,speed,distance){
+    const bubbles=play.state.bubbles
     if(link){
       link.move(actor,speed,play.state)
-      const rolling=friends(t,dt,p)
-      if(play.state.area!=='wheel')play.remoteWheel(rolling,dt)
+      friends(t,dt,p,shared,follow,bubbles)
     }
+    if(!link&&bubbles)camera.updateMatrixWorld()
+    bubbles?.place('self',actor,camera,follow)
+    bubbles?.finish()
     render(distance)
   }
   function resize(w,h){
@@ -77,13 +81,20 @@ export function game(renderer,mobile=false,variant=0,link){
     addition.visible=p.z<-5||axial
     wing.visible=p.z<-12
     illuminate(p,t)
+    shared=toys.prepare(p,facing,play.state,dt)
+    play.turnWheel(shared.wheel)
+    if(link?.correction&&play.state.area!=='tube'){
+      const [x,y,z,yaw]=link.correction
+      p.set(x,y,z);facing=yaw
+      link.correction=null
+    }
     if(play.state.area==='tube'){
-      const ride=play.ride(actor,p,view,camera,right,forward,dt)
+      const ride=play.ride(actor,p,view,camera,right,forward,dt,link)
       facing=ride.facing
       vel.set(0,0,0)
       play.state.rolling*=Math.exp(-2*dt)
       toys.step(p,t,dt,play.state)
-      pose(t,ride.speed,dt,actor.rotation.x)
+      pose(t,ride.speed,dt,actor.rotation.x,0,play.state.bump)
       updateContact()
       draw(dt,ride.speed,ride.distance)
       return ride.speed
@@ -101,18 +112,18 @@ export function game(renderer,mobile=false,variant=0,link){
     }
     const before=p.clone()
     const walk=play.run(p,vel,view,dt)
-    move(p,walk,prev,facing,dt)
+    play.state.bump=move(p,walk,prev,facing,dt,link?.players)
     const slope=play.wheelFloor(p)
     play.enter(p,vel)
     const speed=play.state.area==='wheel'?vel.length():Math.hypot(p.x-before.x,p.z-before.z)/Math.max(dt,.001)
     toys.step(p,t,dt,play.state)
     actor.rotation.y=facing
     actor.position.x=p.x;actor.position.z=p.z
-    actor.position.y=T.MathUtils.damp(actor.position.y,p.y,25,dt)
+    actor.position.y=onBeam(p.x,p.z)?p.y:T.MathUtils.damp(actor.position.y,p.y,25,dt)
     const probe=k=>surface(p.x-k*sin(facing),p.z-k*cos(facing),p.y)
     const pitch=climb?Math.atan2(.269*cos(facing),climb.ladder?.291:.623)
       :slope?-slope*sin(facing-wheelAxis.a):clamp(Math.atan2(probe(.29)-probe(-.29),.58),-.4,.4)
-    pose(t,speed,dt,pitch,play.state.snack)
+    pose(t,speed,dt,pitch,play.state.snack,play.state.bump)
     updateContact()
     const distance=follow(actor,view,dt)
     draw(dt,speed,distance)

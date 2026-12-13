@@ -113,14 +113,24 @@ section{touch-action:pan-y}
 <div id="gameUI" hidden>
 <canvas aria-label="Hamster Paradise"></canvas>
 <div id="loading">Waking up…</div>
-<div id="hint"><kbd>WASD</kbd><span>Walk</span><i></i><span>Drag to look</span><i></i><span>Scroll to zoom</span><span id="touch">Stick to walk · Drag to look · Pinch to zoom</span></div>
+<div id="hint"><kbd>WASD</kbd><span>Walk</span><i></i><span>Drag to look</span><i></i><span>Scroll to zoom</span><i></i><kbd>/</kbd><span>Chat</span><span id="touch">Stick to walk · Drag to look · Pinch to zoom</span></div>
 <p id="caption" role="status"></p>
 <div id="activity" role="status"></div>
 <div id="location"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="3" cy="10" rx="2.4" ry="3.3"/><ellipse cx="8.7" cy="5.6" rx="2.5" ry="3.6"/><ellipse cx="15.3" cy="5.6" rx="2.5" ry="3.6"/><ellipse cx="21" cy="10" rx="2.4" ry="3.3"/><path d="M12 10C8 10 3 16 4 19S9 21 12 20S19 22 20 19S16 10 12 10"/></svg><span id="roomName">Lantern Castle</span></div>
 <div id="stick" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M46 9l4-4 4 4M46 91l4 4 4-4M9 46l-4 4 4 4M91 46l4 4-4 4"/></svg><div id="knob"></div></div>
 <button id="center" aria-label="Center the camera behind your hamsti"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11H2V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
 <button id="use" hidden><kbd>Space</kbd><span id="verb"></span></button>
+<div id="speechLayer" aria-live="polite"></div>
+<form id="composer" hidden>
+  <div id="chatError" role="status"></div>
+  <button type="button" id="dismissChat" aria-label="Close chat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+  <input id="message" aria-label="Message" maxlength="100" placeholder="Say something…" enterkeyhint="send" autocomplete="off" dir="auto">
+  <button id="say" type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M21 3 3 10l7 4 4 7 7-18ZM10 14 21 3"/></svg></button>
+</form>
 <div id="tools">
+<button id="chat" aria-label="Chat" title="Chat (/)" aria-expanded="false" aria-controls="composer">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 8 0 0 1-9 8q-1.6 0-3-.46L4 21l.9-4.9A9 8 0 1 1 21 11Z"/><path d="M8 11h.2M12 11h.2M16 11h.2" stroke-width="2.5"/></svg>
+</button>
 <button id="sound" aria-label="Mute sound" title="Mute sound (M)">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M16 8.6a5 5 0 0 1 0 6.8M18.8 5.7a9 9 0 0 1 0 12.6"/><path class="cross" d="m16 10 5 5m0-5-5 5"/></svg>
 </button>
@@ -132,7 +142,7 @@ section{touch-action:pan-y}
 <section aria-labelledby="pausedTitle" role="dialog">
 <h1 id="pausedTitle">Paused</h1>
 <p>Walk through the castle gate. Follow the sun to Honey Hollow or the moon to Moonlight Grove. Walk under the high bridge to Berry Bakery or Bubble Bay.</p>
-<p id="controls">Walk with WASD or the arrow keys. Drag to look around, scroll to zoom and press Space when an action appears.</p>
+<p id="controls">Walk with WASD or the arrow keys. Drag to look around, scroll to zoom and press Space when an action appears. Press / to chat.</p>
 <p id="touchHelp">Use the stick to walk. Drag to look, pinch to zoom and tap the camera to face forward. Tap the gold button when you’re close to a toy.</p>
 <div id="pauseDetails"></div>
 <button id="resume">Resume</button>

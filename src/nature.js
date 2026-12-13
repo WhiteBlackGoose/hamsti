@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {roundSolid} from './motion.js'
+import {roundSolid,walks} from './motion.js'
 import {set,group,pi,sin,cos,tau,v,rand,pick,wood,dark,leafGreen,plain,timber,bark,moss,ground,green,cut,shape,box,ball,cyl,stick,line,shadow} from './art.js'
 
 function leafMesh(width,drop){
@@ -53,7 +53,13 @@ function daisy(p,x,y,z,s){
   ball(flower,0,.023*s,0,.10*s,.065*s,.1*s,0xffb420,plain)
 }
 export function mound(p,x,z,r,h,flowers=false){
-  roundSolid(x,z,r*.93,h*.93)
+  // Low moss is a soft slope. Leaves and blossoms can brush past the camera.
+  p=group(p)
+  p.userData.foliage=true
+  walks.push({x,z,w:r*1.35,d:r*1.35,y:(X,Z)=>{
+    const d=Math.hypot(X-x,Z-z)/r
+    return .052+h*.75*Math.max(0,1-(d/1.35)**2)**2
+  }})
   shadow(p,x,.056,z,3.8*r,3.46*r)
   for(let i=0;i<16;i++){
     const a=i*2.4,t=Math.sqrt(i/16),s=rand(.3,.54)*r

@@ -1,3 +1,4 @@
+import {overlap,onBeam} from './physics.js'
 import * as T from 'three'
 import {v,sin,cos,green,ground} from './art.js'
 
@@ -52,15 +53,25 @@ function resolve(p,facing){
     if(!hit)break
   }
 }
-export function move(p,vel,facing,next,dt){
+export function move(p,vel,facing,next,dt,players){
+  let touched=false
   const delta=Math.atan2(sin(next-facing),cos(next-facing))
   const n=Math.max(1,Math.ceil(dt*100),Math.ceil(Math.abs(delta)*8))
   for(let i=0;i<n;i++){
     const x=p.x,z=p.z,y=p.y
     p.x+=vel.x*dt/n;p.z+=vel.z*dt/n
-    resolve(p,facing+delta*(i+1)/n)
+    const yaw=facing+delta*(i+1)/n
+    if(players)for(const {pose} of players){
+      const hit=overlap(p.x,p.y,p.z,yaw,pose)
+      if(!hit)continue
+      touched=true
+      p.x+=hit.nx*hit.depth
+      p.z+=hit.nz*hit.depth
+    }
+    // Static geometry gets the last word so a nudge cannot pass through a wall.
+    resolve(p,yaw)
     const h=surface(p.x,p.z,y)
-    if(h<y-.22){
+    if(h<y-.22&&!onBeam(x,z)){
       // Stay on the deck even if turning at the edge would push the body off.
       if(surface(x,p.z,y)>=y-.22)p.x=x
       else if(surface(p.x,z,y)>=y-.22)p.z=z
@@ -68,6 +79,7 @@ export function move(p,vel,facing,next,dt){
     }
     p.y=surface(p.x,p.z,y)
   }
+  return touched
 }
 
 // Cache the solid mesh bounds before instancing. Each camera ray is transformed
@@ -77,6 +89,7 @@ export function followCamera(root,camera){
   root.updateMatrixWorld()
   root.traverse(m=>{
     if(!m.isMesh||m.userData.open||m.material===green||m.material===ground||m.material.transparent)return
+    for(let ancestor=m.parent;ancestor;ancestor=ancestor.parent)if(ancestor.userData.foliage)return
     const geo=m.geometry
     if(geo.type==='TorusGeometry'||geo.type==='TubeGeometry'||geo.type==='PlaneGeometry')return
     if(!geo.boundingBox)geo.computeBoundingBox()
@@ -117,7 +130,7 @@ export function followCamera(root,camera){
     }
     return max
   }
-  return (actor,view,dt)=>{
+  function follow(actor,view,dt){
     const {zoom,tilt,yaw}=view
     base.copy(actor.position);base.y+=.567
     selectParts()
@@ -165,4 +178,20 @@ export function followCamera(root,camera){
     actor.visible=arm>.84
     return arm
   }
+  follow.blocked=end=>{
+    ray.origin.copy(camera.position)
+    ray.direction.subVectors(end,camera.position)
+    const length=ray.direction.length()
+    ray.direction.normalize()
+    for(const {world,box,inv} of parts){
+      if(!ray.intersectBox(world,point)||point.distanceTo(camera.position)>length)continue
+      local.origin.copy(ray.origin).applyMatrix4(inv)
+      local.direction.copy(end).applyMatrix4(inv).sub(local.origin)
+      const distance=local.direction.length()
+      local.direction.normalize()
+      if(local.intersectBox(box,point)&&point.distanceTo(local.origin)<distance)return true
+    }
+    return false
+  }
+  return follow
 }

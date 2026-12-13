@@ -1,3 +1,4 @@
+import {beam,beamY,newToys,overlap,stepToys,tray} from '../src/physics.js'
 import {once} from 'node:events'
 import WebSocket from 'ws'
 import test from 'node:test'
@@ -149,8 +150,52 @@ test('live movement, shared effects, isolation and removal',{timeout:5000},async
   assert.deepEqual(update.players[1].pose,moved)
   assert.deepEqual(update.events,[[friend.self,'bubbles']])
   assert.equal(store.handle('pulse',host).players[1].room,'Bubble Bay')
+  const sent=packet(a,d=>d.chat.length)
+  const echoed=packet(b,d=>d.chat.length)
+  b.send(JSON.stringify({chat:'  Hey  🐾!  ',id:host.self}))
+  const chat=(await sent).chat
+  assert.deepEqual(chat,[[friend.self,'Hey 🐾!']])
+  assert.deepEqual((await echoed).chat,chat)
+  assert.ok(!store.snapshot().includes('Hey'))
+  const fromHost=packet(a,d=>d.toys.x>tray.x)
+  const fromGuest=packet(b,d=>d.toys.x>tray.x)
+  b.send(JSON.stringify([tray.x-1.08,.052,tray.z,0,0,2,0,0,0]))
+  assert.deepEqual((await fromHost).toys,(await fromGuest).toys)
+  b.send(JSON.stringify([-.7,.052,6.42,0,0,2,0,0,0]))
+  const blocked=await packet(b,d=>d.players[1]?.correct)
+  assert.equal(blocked.players[1].pose[2],tray.z)
   b.send(JSON.stringify([999,...pose.slice(1)]))
   assert.equal((await once(b,'close'))[0],1008)
   const left=await packet(a,data=>data.players.length===1)
   assert.equal(left.players[0].id,host.self)
+})
+
+test('ball reacts to a player on either side and stays inside its tray',()=>{
+  for(const side of [-1,1]){
+    const b=newToys()
+    stepToys(b,[[tray.x+side*1.03,.052,tray.z,0,0,2,0,0,0]],.05)
+    assert.ok((b.x-tray.x)*side<0)
+    for(let i=0;i<80;i++){
+      stepToys(b,[],.05)
+      assert.ok(Math.abs(b.x-tray.x)<=tray.w+.0001)
+    }
+  }
+})
+
+test('the board tips, balances with another hamster, then tips the other way',()=>{
+  const b=newToys()
+  const north=[beam.x,.1,beam.z-1.8,0,0,0,0,0,0]
+  const south=[beam.x,.1,beam.z+1.8,0,0,0,0,0,0]
+  stepToys(b,[north],1)
+  assert.ok(beamY(north[2],b.tilt)<.2)
+  stepToys(b,[north,south],1.5)
+  assert.ok(Math.abs(b.tilt)<.001)
+  stepToys(b,[south],1)
+  assert.ok(beamY(south[2],b.tilt)<.2)
+})
+
+test('bodies meet nose to nose but have clearance on a bridge above',()=>{
+  assert.ok(overlap(0,.05,1.52,0,[0,.05,0,Math.PI]))
+  assert.equal(overlap(0,2.62,0,0,[0,.05,0,Math.PI]),undefined)
+  assert.equal(overlap(1.09,.05,0,0,[0,.05,0,0]),undefined)
 })

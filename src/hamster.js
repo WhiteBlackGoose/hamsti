@@ -152,13 +152,17 @@ export function hamster(scene,asleep=false,mobile=false,variant=0,remote=false){
   }
   const seed=ellipsoid(torso,material({color:0xb97831}),0,.37,-.75,.059,.113,.067)
   seed.visible=false
-  let phase=0
-  function pose(t,speed,dt,slope,snack=0){
+  let phase=0,bounce=0,touching=false
+  function pose(t,speed,dt,slope,snack=0,bump=false){
     if(asleep){
       torso.scale.y=.98+.022*sin(t*2.7)
       nose.position.y=.446+.003*cos(t*12)
       return
     }
+    if(bump&&!touching&&bounce<=0)bounce=.39
+    touching=bump
+    const spring=bounce>0?Math.sin((.39-bounce)*19)*bounce/.39:0
+    bounce=Math.max(0,bounce-dt)
     phase+=dt*speed*8.15
     const amount=Math.min(1,speed*.46),sway=sin(phase)*amount
     const breath=sin(t*3.9)*.01
@@ -167,7 +171,9 @@ export function hamster(scene,asleep=false,mobile=false,variant=0,remote=false){
     actor.rotation.x+=(slope-actor.rotation.x)*(1-Math.exp(-dt*17))
     torso.position.set(sway*.019,breath-.027+amount*.031*(.5-.5*cos(phase*2)),0)
     torso.rotation.z=sway*.04;torso.rotation.y=-sway*.051
-    torso.scale.y=1+breath*1.35
+    torso.scale.y=1+breath*1.35+.077*spring
+    torso.scale.z=1-.092*spring
+    torso.position.y+=.057*Math.max(0,spring)
     neck.rotation.x=.055+sniff*.133*(1-amount)+amount*.038*sin(phase*2)+.018*sin(t*24)*sniff
     neck.rotation.y=(sin(t*1.9)*.13+.22*sin(t*.71))*(1-amount)+.052*sway
     nose.position.y=.446+sin(t*23)*.006

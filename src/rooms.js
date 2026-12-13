@@ -1,3 +1,4 @@
+import {newToys,stepToys,beam,beamY,onBeam,tray} from './physics.js'
 import {roomAt} from './geography.js'
 import * as T from 'three'
 import {set,group,v,tau,pi,sin,cos,rand,pick,wood,dark,box,cyl,stick,ball,ring,shape,shadow,glow,plain,brass,timber,moss,ground,light,green,bake} from './art.js'
@@ -199,6 +200,7 @@ export function climbAt(p){
 
 function flower(x,z,h){
   const g=turn(x,0,z,rand(-.66,.66))
+  g.userData.foliage=true
   stick(g,v(),v(0,h,0),.044,0x59822d)
   plant(g,0,.03,0,h*.45,9,0)
   const head=group(g,0,h,0)
@@ -221,7 +223,8 @@ function mushroom(x,z,h){
   }
   plant(g,0,0,0,.5*h,6,1)
   glow(g,0,h*.606,0,h*2.19,color,.84)
-  if(h>.75)roundSolid(x,z,h*.32,h)
+  if(h>1.3)roundSolid(x,z,h*.126,h)
+  else g.userData.foliage=true
 }
 
 function bedding(mobile){
@@ -360,49 +363,42 @@ function chimes(parent){
     keys.push({key,flash,w,x,z})
     walks.push({x,z,w:w*.5,d:.392,y:()=>.165})
   }
-  let prev=-1
-  return (dt,p,note)=>{
+  let prev=new Set()
+  return (dt,p,note,players)=>{
     const current=keys.findIndex(k=>Math.abs(k.z-p.z)<.388&&Math.abs(k.x-p.x)<k.w/2&&p.y<.3)
-    if(current!==prev&&current>=0)note(notes[current])
-    prev=current
+    const down=new Set()
+    if(current>=0)down.add(current)
+    for(const {pose:[x,y,z]} of players){
+      if(y>.3)continue
+      const key=keys.findIndex(k=>Math.abs(k.z-z)<.388&&Math.abs(k.x-x)<k.w/2)
+      if(key>=0)down.add(key)
+    }
+    for(const i of down)if(!prev.has(i)&&Math.hypot(p.x-keys[i].x,p.z-keys[i].z)<10)note(notes[i])
+    prev=down
     keys.forEach(({key,flash},i)=>{
-      if(current===i)flash.material.opacity=1.42
+      if(down.has(i))flash.material.opacity=1.42
       else flash.material.opacity*=Math.exp(-dt*5.7)
-      key.position.y=T.MathUtils.damp(key.position.y,i===current?.049:.097,23,dt)
+      key.position.y=T.MathUtils.damp(key.position.y,down.has(i)?.049:.097,23,dt)
     })
     return current>=0
   }
 }
 
-function seesaw(parent){
-  const x=-11.28,z=-19.49
-  const beam=new T.Group()
+function seesaw(parent,toys){
+  const {x,z}=beam
+  const board=new T.Group()
   for(let i=-6;i<=6;i++){
-    box(beam,0,-.073,i*.37,2.34,.154,.364,i%2?0xecac65:0xffcd83,timber,true)
+    box(board,0,-.073,i*.37,2.34,.154,.364,i%2?0xecac65:0xffcd83,timber,true)
   }
   for(const s of [-1,1]){
-    box(beam,s*1.083,-.063,0,.128,.213,4.84,0xa44727)
-    box(beam,0,.02,s*2.189,2.22,.041,.218,0x42b1a3)
+    box(board,s*1.083,-.063,0,.128,.213,4.84,0xa44727)
+    box(board,0,.02,s*2.189,2.22,.041,.218,0x42b1a3)
   }
-  const toy=animatedGroup(parent,beam)
+  const toy=animatedGroup(parent,board)
   toy.position.set(x,.406,z)
   stick(set,v(x-1.246,.21,z),v(x+1.246,.21,z),.221,dark())
-  let angle=0,velocity=0
-  // The bevel at each end lets Pip step onto the board from either side.
-  walks.push({x,z,ride:true,w:1.168,d:2.41,y:(X,Z)=>.406-(Z-z)*Math.tan(angle)})
-  return (dt,p)=>{
-    const dz=p.z-z,dx=p.x-x
-    const on=Math.abs(dx)<1.186&&Math.abs(dz)<2.437
-    const near=Math.abs(dx)<1.44&&Math.abs(dz)<3.54
-    const attract=near?T.MathUtils.clamp(dz*.116,-.145,.145):0
-    for(let left=dt;left>0;left-=.012){
-      const h=Math.min(.012,left)
-      velocity+=((attract-angle)*80-velocity*9)*h
-      angle=T.MathUtils.clamp(angle+velocity*h,-.15,.15)
-    }
-    toy.rotation.x=angle
-    return on
-  }
+  walks.push({...beam,ride:true,y:(X,Z)=>beamY(Z,toys.tilt)})
+  return ()=>toy.rotation.x=toys.tilt
 }
 
 function playBall(parent){
@@ -410,7 +406,7 @@ function playBall(parent){
   ball(toy,0,0,0,.512,.512,.512,0xd95634,plain)
   for(const z of [-.14,0,.14])ring(toy,0,0,z,Math.sqrt(.51**2-z*z),.024,z?0xffdda6:teal,plain)
   for(const s of [-1,1])ball(toy,0,0,s*.498,.146,.146,.033,honey,plain)
-  const spin=animatedGroup(parent,toy),center=v(-11.48,.57,-14.689),velocity=v()
+  const spin=animatedGroup(parent,toy),center=v(tray.x,.57,tray.z)
   const barrier=roundSolid(center.x,center.z,.495,1.08)
   barrier.moving=true
   const shade=shadow(set,-11.48,.081,-14.689,1.71,1.71)
@@ -420,26 +416,11 @@ function playBall(parent){
     box(set,-11.48+2.67*s,.05,-14.689,.133,.211,5.044,wood())
     box(set,-11.48,.05,-14.689+s*2.52,5.473,.211,.125,wood())
   }
-  return (dt,p,note)=>{
-    const delta=center.clone().sub(p);delta.y=0
-    const dist=delta.length(),push=dist<1.454&&p.y<.35
-    if(push){
-      if(velocity.length()<.23&&dist<1.429)note(48)
-      velocity.addScaledVector(delta.normalize(),(1.454-dist)*dt*135).clampLength(0,5)
-    }
-    velocity.multiplyScalar(Math.exp(-dt*1.656))
-    center.addScaledVector(velocity,dt)
-    for(const [key,mid,span] of [['x',-11.48,2.1],['z',-14.689,1.95]]){
-      const offset=center[key]-mid
-      if(Math.abs(offset)>span){
-        center[key]=mid+Math.sign(offset)*span
-        if(velocity[key]*offset>0)velocity[key]*=-.72
-      }
-    }
-    if(velocity.length()>.01)spin.rotateOnWorldAxis(v(velocity.z,0,-velocity.x).normalize(),dt*velocity.length()/.51)
-    barrier.x=center.x;barrier.z=center.z
-    spin.position.copy(center);shade.position.set(center.x,.092,center.z)
-    return dist<2.31
+  return b=>{
+    barrier.x=b.x;barrier.z=b.z
+    spin.position.set(b.x,.57,b.z)
+    spin.rotation.set(b.rollX,0,b.rollZ)
+    shade.position.set(b.x,.092,b.z)
   }
 }
 function bellStand(x,z){
@@ -460,7 +441,25 @@ export function rooms(scene,mobile,link,effects){
   walls();crossing();bedding(mobile)
   const moving=group(scene)
   const sails=windmill(moving),swarm=grove(moving),piano=chimes(moving)
-  const seesawStep=seesaw(moving),ballStep=playBall(moving)
+  const shared=newToys()
+  const seesawStep=seesaw(moving,shared),ballStep=playBall(moving)
+  let hitBall=false,received=false
+  function prepare(p,yaw,state,dt){
+    if(link?.toys){
+      const a=received?1-Math.exp(-dt*21):1
+      received=true
+      for(const field of ['x','z','tilt','rollX','rollZ']){
+        shared[field]+=a*(link.toys[field]-shared[field])
+      }
+      const turn=link.toys.wheel-shared.wheel
+      shared.wheel+=a*Math.atan2(sin(turn),cos(turn))
+    }else if(!link){
+      stepToys(shared,[[p.x,p.y,p.z,yaw,0,0,0,0,state.rolling]],dt)
+    }
+    ballStep(shared)
+    seesawStep()
+    return shared
+  }
   const bell=animatedGroup(moving,bellStand(8.676,-24.39))
   bell.position.set(8.676,1.486,-24.39)
   const lever=animatedGroup(moving,bellStand(-11.59,-24.266))
@@ -504,9 +503,12 @@ export function rooms(scene,mobile,link,effects){
       else if(Math.abs(p.x)<1.36&&p.z<.24&&p.z>=-10.12)state.hint='Through the castle to four more rooms'
     }
     if(moving.visible){
-      if(seesawStep(dt,p))state.hint='Walk across to tip the seesaw'
-      if(ballStep(dt,p,note))state.hint='Nudge the ball to roll it'
-      if(piano(dt,p,note))state.hint='Walk across the keys to play'
+      if(onBeam(p.x,p.z))state.hint='Walk across to tip the seesaw'
+      const distance=Math.hypot(p.x-shared.x,p.z-shared.z)
+      if(distance<2.31)state.hint='Nudge the ball to roll it'
+      if(distance<1.38&&!hitBall)note(48)
+      hitBall=distance<1.38
+      if(piano(dt,p,note,link?.players||[]))state.hint='Walk across the keys to play'
       action(-11.59,-24.266,spinning?'Stop mill':'Start mill',()=>fire('mill',true))
       action(8.676,-24.39,'Ring moon bell',()=>fire('bell',true))
       action(-9.96,-42,'Spin the cake',()=>fire('cake',true),4.6)
@@ -526,5 +528,5 @@ export function rooms(scene,mobile,link,effects){
     }
     state.snack=snack
   }
-  return {step,use(){nextAction?.();nextAction=null}}
+  return {prepare,step,use(){nextAction?.();nextAction=null}}
 }

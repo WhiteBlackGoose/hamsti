@@ -1,3 +1,4 @@
+import {chat} from './chat.js'
 import {lobby} from './lobby.js'
 import * as T from 'three'
 import {story} from './story.js'
@@ -18,7 +19,9 @@ function start(variant,name,link){
   const button=get('use'),verb=get('verb'),room=get('roomName')
   const hide=()=>hint.style.opacity=0
   const begin=()=>{audio.start();hide()}
-  const pointer=pointerControls(canvas,view,activity,begin,()=>paused)
+  const pointer=pointerControls(canvas,view,activity,begin,()=>paused||speech.active())
+  const speech=chat(link,()=>{keys.clear();pointer.stop();begin()})
+  activity.bubbles=speech.layout
   function use(){
     if(paused||!activity.action)return
     begin();interact()
@@ -46,6 +49,7 @@ function start(variant,name,link){
   }
   function setPause(value){
     if(paused===value)return
+    if(value)speech.close()
     paused=value
     keys.clear();pointer.stop()
     audio.pause(paused)
@@ -69,6 +73,7 @@ function start(variant,name,link){
   resume.onclick=()=>setPause(false)
   addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||get('update').open)return
+    if(!paused&&speech.key(e))return
     if(e.code==='Escape'||e.code==='KeyP'){
       if(!e.repeat)setPause(!paused)
       return
