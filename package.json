@@ -1,0 +1,19 @@
+{
+  "name": "hamster-paradise",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && npm run preview",
+    "build": "node build.js",
+    "preview": "node server.js",
+    "mobile": "npm run build && node server.js --lan",
+    "start": "node server.js",
+    "test": "node tests/lobby.test.js"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.9"
+  }
+}

@@ -1,0 +1,99 @@
+import * as T from 'three'
+import {v,set,bake,sin,cos} from './art.js'
+import {forest} from './nature.js'
+import {buildings} from './home.js'
+import {furnishings} from './furnish.js'
+import {clover,nest} from './story.js'
+import {playground,wheelAxis} from './play.js'
+import {passage,rooms,climbAt} from './rooms.js'
+import {hamster} from './hamster.js'
+import {lighting,lens,contacts} from './render.js'
+import {move,surface,followCamera,obstacles} from './motion.js'
+const clamp=T.MathUtils.clamp
+export function game(renderer,mobile=false,variant=0){
+  const scene=new T.Scene()
+  const camera=new T.PerspectiveCamera(51,1,.12,60)
+  const illuminate=lighting(scene,renderer,mobile)
+  forest(mobile);buildings()
+  const rotor=furnishings()
+  nest()
+  const originalCount=set.children.length
+  passage()
+  const sharedCount=set.children.length-originalCount
+  const toys=rooms(scene,mobile)
+  const follow=followCamera(set,camera)
+  const play=playground(scene,rotor)
+  function region(count){
+    const root=new T.Group(),target=new T.Group()
+    root.children=set.children.splice(0,count)
+    for(const child of root.children)child.parent=root
+    scene.add(target)
+    bake(target,root)
+    return target
+  }
+  const home=region(originalCount),door=region(sharedCount),addition=region(set.children.length)
+  const {actor,pose}=hamster(scene,false,mobile,variant)
+  const sleep=clover(scene)
+  const updateContact=contacts([home,door,addition],actor,obstacles)
+  const render=lens(renderer,scene,camera,mobile)
+  const view={yaw:0,tilt:.329,zoom:4.39}
+  const p=v(0,.052,6.42),vel=v(),target=v()
+  let facing=-.43,t=0
+  actor.position.copy(p)
+  function resize(w,h){
+    renderer.setSize(w,h,false)
+    camera.aspect=w/h
+    camera.fov=51+clamp(1.38-w/h,0,1)*18
+    camera.updateProjectionMatrix()
+  }
+  function frame(dt,right,forward){
+    t+=dt
+    play.state.heading=facing
+    sleep(t)
+    const axial=Math.abs(p.x)<4.8
+    home.visible=p.z>-15||axial
+    addition.visible=p.z<-5||axial
+    illuminate(p,t)
+    if(play.state.area==='tube'){
+      const ride=play.ride(actor,p,view,camera,right,forward,dt)
+      facing=ride.facing
+      vel.set(0,0,0)
+      play.state.rolling*=Math.exp(-2*dt)
+      toys.step(p,t,dt,play.state)
+      pose(t,ride.speed,dt,actor.rotation.x)
+      updateContact()
+      render(ride.distance)
+      return ride.speed
+    }
+    const {yaw}=view
+    const s=sin(yaw),c=cos(yaw)
+    target.set(right*c-forward*s,0,-right*s-forward*c).clampLength(0,1).multiplyScalar(3.12)
+    const climb=climbAt(p)
+    if(climb)target.multiplyScalar(climb.ladder?.565:.897)
+    vel.lerp(target,1-Math.exp(-dt*13))
+    const prev=facing
+    if(vel.length()>.05){
+      const diff=Math.atan2(-vel.x,-vel.z)-facing
+      facing+=Math.atan2(sin(diff),cos(diff))*(1-Math.exp(-dt*14))
+    }
+    const before=p.clone()
+    const walk=play.run(p,vel,view,dt)
+    move(p,walk,prev,facing,dt)
+    const slope=play.wheelFloor(p)
+    play.enter(p,vel)
+    const speed=play.state.area==='wheel'?vel.length():Math.hypot(p.x-before.x,p.z-before.z)/Math.max(dt,.001)
+    toys.step(p,t,dt,play.state)
+    actor.rotation.y=facing
+    actor.position.x=p.x;actor.position.z=p.z
+    actor.position.y=T.MathUtils.damp(actor.position.y,p.y,25,dt)
+    const probe=k=>surface(p.x-k*sin(facing),p.z-k*cos(facing),p.y)
+    const pitch=climb?Math.atan2(.269*cos(facing),climb.ladder?.291:.623)
+      :slope?-slope*sin(facing-wheelAxis.a):clamp(Math.atan2(probe(.29)-probe(-.29),.58),-.4,.4)
+    pose(t,speed,dt,pitch,play.state.snack)
+    updateContact()
+    const distance=follow(actor,view,dt)
+    render(distance)
+    return speed
+  }
+  return {view,frame,resize,position:p,activity:play.state,interact:toys.use}
+}
