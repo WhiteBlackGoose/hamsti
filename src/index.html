@@ -104,9 +104,8 @@ section{touch-action:pan-y}
       <div class="share">
         <input id="invite" readonly>
         <button class="secondary" id="copy">Copy link</button>
-        <button class="secondary" id="showQR" aria-haspopup="dialog" aria-controls="qrDialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v4M14 21h3m4 0h-1"/></svg>
-          QR code
+        <button id="showQR" aria-label="Enlarge lobby QR code" title="Enlarge QR code" aria-haspopup="dialog" aria-controls="qrDialog">
+          <img id="inviteQR" alt="QR code for this lobby">
         </button>
       </div>
       <div class="row"><span id="count" aria-live="polite"></span><span id="network" role="status"></span></div>
@@ -159,7 +158,7 @@ section{touch-action:pan-y}
 </div>
 <dialog id="qrDialog" class="card" aria-labelledby="qrTitle">
   <h1 id="qrTitle">Scan to join</h1>
-  <img id="inviteQR" alt="QR code for this lobby">
+  <img id="largeQR" alt="QR code for this lobby">
   <p id="qrCodeLabel"></p>
   <form method="dialog"><button class="primary" autofocus>Done</button></form>
 </dialog>

@@ -46,14 +46,16 @@ export function lobby(start){
   const form=get('profile'),code=get('code'),nickname=get('nickname'),error=get('formError')
   const invite=get('invite'),copy=get('copy'),network=get('network'),submit=get('confirm')
   const qrDialog=get('qrDialog'),showQR=get('showQR')
-  showQR.onclick=()=>{
-    if(!session)return
+  showQR.onclick=()=>qrDialog.showModal()
+  function setInvite(){
+    const link=new URL('/',url)
+    link.searchParams.set('lobby',session.code)
+    invite.value=link.href
+    get('roomCode').textContent=get('qrCodeLabel').textContent=session.code
     const qr=qrcode(0,'M')
-    qr.addData(invite.value)
+    qr.addData(link.href)
     qr.make()
-    get('inviteQR').src=qr.createDataURL(10)
-    get('qrCodeLabel').textContent=session.code
-    qrDialog.showModal()
+    get('inviteQR').src=get('largeQR').src=qr.createDataURL(10)
   }
   document.addEventListener('hamsti-update',()=>qrDialog.close())
   const url=new URL(location.href)
@@ -139,7 +141,7 @@ export function lobby(start){
         get('count').textContent=''
         network.textContent=e.status===404?'Lobby closed':'Lobby full'
         get('members').replaceChildren()
-        copy.disabled=invite.disabled=showQR.disabled=true
+        copy.disabled=invite.disabled=showQR.hidden=true
         qrDialog.close()
         link?.close()
         session=null
@@ -180,15 +182,12 @@ export function lobby(start){
       const result=await request(mode,{...profile,code:room})
       session={code:result.code,token:result.token}
       profile.name=result.players.find(p=>p.id===result.self).name
-      const link=new URL('/',url)
-      link.searchParams.set('lobby',session.code)
-      invite.value=link.href
-      get('roomCode').textContent=session.code
+      setInvite()
       display(result)
       form.hidden=true
       get('waiting').hidden=false
       schedule(2200)
-      history.replaceState(null,'',link.href)
+      history.replaceState(null,'',invite.value)
     } catch(e) {error.textContent=e.message}
     finally {submit.disabled=get('back').disabled=false;submit.textContent=title}
   }
@@ -246,8 +245,7 @@ export function lobby(start){
       submit.textContent='Returning to lobby…'
       request('pulse',previous).then(result=>{
         session=previous;profile=saved.profile
-        invite.value=url.href
-        get('roomCode').textContent=result.code
+        setInvite()
         display(result)
         form.hidden=true
         get('waiting').hidden=false
