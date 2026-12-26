@@ -12,7 +12,7 @@ Use Node.js 22 or 24. Run `npm ci` once for Three.js, esbuild and the WebSocket 
 
 Use WASD or arrows to walk, drag to look, scroll to zoom, and press Space to interact. Esc or P pauses, M toggles sound. On touchscreens use the left stick, drag to look, pinch to zoom and tap the action button.
 
-Choose **Create lobby**, enter a display name and pick a hamster. Copy the invitation from the lobby or pause menu. Friends can follow that link or choose **Join lobby** and enter the link or 12-character code. Anyone with the link can join. The roster displays up to 64 players and refreshes about every two seconds. After choosing **Explore home**, you can see your friends' hamsters move with their names above them. Check the pause menu for their current rooms. The lobby simulates the ball, seesaw and wheel together. Walk on opposite ends of the seesaw to balance it. Nearby players can hear the piano, and see the mill, bell, cake and bubble effects. Hamsters can bump noses. Back up if someone meets you in a narrow tunnel.
+Choose **Create lobby**, enter a display name and pick a hamster. Choose **QR code** in the lobby or pause menu so friends can scan the invitation with their camera. You can also use **Copy link**. Friends can follow that link or choose **Join lobby** and enter the link or 12-character code. Anyone with the link can join. The roster displays up to 64 players and refreshes about every two seconds. After choosing **Explore home**, you can see your friends' hamsters move with their names above them. Check the pause menu for their current rooms. The lobby simulates the ball, seesaw and wheel together. Walk on opposite ends of the seesaw to balance it. Nearby players can hear the piano, and see the mill, bell, cake and bubble effects. Hamsters can bump noses. Back up if someone meets you in a narrow tunnel.
 
 Press **/** or tap the chat button to type up to 100 characters. Press Enter or tap Send to speak, or Escape to cancel. A temporary bubble appears over your hamster. Messages are sent to the lobby, displayed to nearby players in view, and omitted from saved lobby data.
 
@@ -28,14 +28,14 @@ Run `npm run dev` for a build and local server or `npm run mobile` for a LAN bui
 
 ## Deploy to hamsti.wbg.gg
 
-The included Compose configuration targets a Docker host reachable over SSH. It builds from the checked-in dist/index.html and runs one unprivileged game container. Check the host's current proxy, DNS and Docker availability first. The domain should resolve to 85.215.153.170. Check any IPv6 record points to the same host as well.
+The included Compose configuration targets a Docker host reachable over SSH. It builds from the checked-in dist/index.html and runs one unprivileged game container. Check the host's current proxy, DNS and Docker availability first. The domain should resolve to 194.164.198.230. Check any IPv6 record points to the same host as well.
 
 From the project directory on a machine with Docker Compose and SSH access, choose one deployment mode.
 
 **Host with an existing reverse proxy**
 
 ```sh
-docker --host ssh://root@85.215.153.170 compose up -d --build --wait game
+docker --host ssh://root@194.164.198.230 compose up -d --build --wait game
 ```
 
 Route HTTPS for hamsti.wbg.gg to 127.0.0.1:17574 on the host. Preserve the request path, query and Origin, and proxy WebSocket upgrades for /live. Set X-Real-IP to the connecting client's address in the trusted proxy. For host-level Caddy, use the site block in deploy/hamsti.caddy.
@@ -43,7 +43,7 @@ Route HTTPS for hamsti.wbg.gg to 127.0.0.1:17574 on the host. Preserve the reque
 **Dedicated host with ports 80 and 443 free**
 
 ```sh
-docker --host ssh://root@85.215.153.170 compose --profile standalone up -d --build --wait
+docker --host ssh://root@194.164.198.230 compose --profile standalone up -d --build --wait
 ```
 
 This starts Caddy for automatic HTTPS. Keep ports 80 and 443 accessible and leave the certificate volumes in place. Check `curl -fsSI https://hamsti.wbg.gg/`, then open an invite in a second browser to verify that both names appear. If the host has no Docker, install dependencies with `npm ci --omit=dev` and run `node server.js` under a service manager with PORT=17574 and PUBLIC_ORIGIN=https://hamsti.wbg.gg behind the existing reverse proxy. Set HAMSTI_SNAPSHOT to a writable private file outside the web root and stop with SIGTERM to retain lobby membership during restarts.

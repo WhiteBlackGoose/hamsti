@@ -72,7 +72,7 @@ function start(variant,name,link){
   pause.onclick=()=>setPause(!paused)
   resume.onclick=()=>setPause(false)
   addEventListener('keydown',e=>{
-    if(e.metaKey||e.ctrlKey||e.altKey||get('update').open)return
+    if(e.metaKey||e.ctrlKey||e.altKey||get('update').open||get('qrDialog').open)return
     if(!paused&&speech.key(e))return
     if(e.code==='Escape'||e.code==='KeyP'){
       if(!e.repeat)setPause(!paused)

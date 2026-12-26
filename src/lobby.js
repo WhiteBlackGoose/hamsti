@@ -1,3 +1,4 @@
+import qrcode from 'qrcode-generator'
 import {watchVersion,takeSeat} from './update.js'
 import {channel} from './multiplayer.js'
 import {variants} from './variants.js'
@@ -44,6 +45,17 @@ async function request(action,data){
 export function lobby(start){
   const form=get('profile'),code=get('code'),nickname=get('nickname'),error=get('formError')
   const invite=get('invite'),copy=get('copy'),network=get('network'),submit=get('confirm')
+  const qrDialog=get('qrDialog'),showQR=get('showQR')
+  showQR.onclick=()=>{
+    if(!session)return
+    const qr=qrcode(0,'M')
+    qr.addData(invite.value)
+    qr.make()
+    get('inviteQR').src=qr.createDataURL(10)
+    get('qrCodeLabel').textContent=session.code
+    qrDialog.showModal()
+  }
+  document.addEventListener('hamsti-update',()=>qrDialog.close())
   const url=new URL(location.href)
   let link,myId,slot,liveStatus='',mode,profile,session,timer,busy=false,leaving=false,roster=''
   get('homeScene').style.backgroundImage='url("'+scene+'")'
@@ -127,7 +139,8 @@ export function lobby(start){
         get('count').textContent=''
         network.textContent=e.status===404?'Lobby closed':'Lobby full'
         get('members').replaceChildren()
-        copy.disabled=invite.disabled=true
+        copy.disabled=invite.disabled=showQR.disabled=true
+        qrDialog.close()
         link?.close()
         session=null
       } else {
