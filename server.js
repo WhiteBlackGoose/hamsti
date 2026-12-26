@@ -32,7 +32,7 @@ export async function readBody(req){
 export function lobbies(now = Date.now, monitor) {
   const rooms = new Map()
   function remove(room,token,reason,at){
-    room.members.get(token).socket?.close(4001)
+    room.members.get(token).socket?.close(reason==='Owner closed'?4003:4001)
     room.members.delete(token)
     monitor?.leave(room.run,room.members.size,at,reason)
     if(!room.members.size)room.run=null
@@ -56,7 +56,7 @@ export function lobbies(now = Date.now, monitor) {
     for (const [code, room] of rooms) prune(code, room, time)
   }
 
-  function handle(action, input) {
+  function handle(action, input, request) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) problem(400, 'Invalid request.')
     const time = now()
     let {code, token, name, variant} = input
@@ -107,6 +107,10 @@ export function lobbies(now = Date.now, monitor) {
       room.active = time
       return {left:true}
     }
+    if(monitor&&request&&self.client?.source!==request.address){
+      const kind=action==='create'?'Created lobby':action==='join'?'Joined lobby':'Reconnected'
+      self.client=monitor.connection(kind,request.address,request.agent,code)
+    }
     room.active = self.seen = time
     const players = Array.from(room.members.values(), ({id,name,variant,pose}) => ({id,name,variant,room:pose?roomAt(pose[0],pose[2]):null}))
     return {code, self:self.id, slot:self.slot, players, ...(action === 'create' || action === 'join' ? {token} : {})}
@@ -116,7 +120,7 @@ export function lobbies(now = Date.now, monitor) {
   function snapshot(){
     sweep()
     return JSON.stringify([...rooms].map(([code,{active,mill,members,run}])=>[
-      code,active,mill,Array.from(members,([token,{id,name,variant,seen,slot,joined}])=>[token,{id,name,variant,seen,slot,joined}]),run
+      code,active,mill,Array.from(members,([token,{id,name,variant,seen,slot,joined,client}])=>[token,{id,name,variant,seen,slot,joined,client}]),run
     ]))
   }
   function restore(json){
@@ -130,21 +134,33 @@ export function lobbies(now = Date.now, monitor) {
     monitor?.resume(activeRuns)
     sweep()
   }
+  function closeLobby(code,id){
+    const time=now()
+    const room=rooms.get(code)
+    if(room)prune(code,room,time)
+    // A code can be reused after a lobby empties. Never end a later session
+    // from a dashboard that was displaying an earlier one.
+    if(!room?.run||room.run.id!==id)return false
+    for(const token of room.members.keys())remove(room,token,'Owner closed',time)
+    rooms.delete(code)
+    return true
+  }
   function overview(){
     sweep()
     const active=[]
     for(const {run,members} of rooms.values()){
       if(!run)continue
-      const players=Array.from(members.values(),({name,variant,pose,joined,seen,socket})=>({
+      const players=Array.from(members.values(),({name,variant,pose,joined,seen,socket,client})=>({
+        ...client,
         name,coat:variants[variant].name,joined:joined??run.start,seen,
         room:pose?roomAt(pose[0],pose[2]):null,
         status:socket?.readyState!==1?'Offline':!pose?'Loading':pose[7]?'Paused':'Playing'
       }))
-      active.push({code:run.code,start:run.start,peak:run.peak,joins:run.joins,players})
+      active.push({id:run.id,code:run.code,start:run.start,peak:run.peak,joins:run.joins,players})
     }
     return active.sort((a,b)=>b.start-a.start)
   }
-  return {handle,sweep,seat,snapshot,restore,overview}
+  return {handle,sweep,seat,snapshot,restore,overview,closeLobby}
 }
 
 // Run the same service for local play, phones on the LAN and production.
@@ -167,13 +183,14 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
       res.writeHead(status, {'Content-Type':'application/json; charset=utf-8'})
       res.end(JSON.stringify(data))
     }
-    const address=security.source(req)
+    const address=security.source(req),agent=req.headers['user-agent']
     const path = req.url.split('?')[0]
     try {
       if(admin&&(path==='/admin'||path.startsWith('/admin/'))){
         return await admin.route(req,res,path,security,store)
       }
       if ((req.method === 'GET' || req.method === 'HEAD') && (path === '/' || path === '/index.html')) {
+        if(req.method==='GET')admin?.monitor.connection('Game page',address,agent)
         res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Content-Length':html.length})
         return res.end(req.method === 'HEAD' ? undefined : html)
       }
@@ -183,7 +200,7 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
         if(!['/favicon.ico','/robots.txt','/apple-touch-icon.png'].includes(path)){
           const kind=/\/(?:\.env|\.git|\.ssh|config\.)/i.test(path)?'Private file request':
             /\.(?:php|aspx|jsp)(?:$|\/)/i.test(path)?'Unexpected script request':'Unknown path'
-          security.report(kind,address)
+          security.report(kind,address,agent)
         }
         problem(404,'Unknown path.')
       }
@@ -197,13 +214,13 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
       const body=await readBody(req)
       let input
       try {input=JSON.parse(body)} catch {problem(400,'Invalid JSON.')}
-      reply(200,store.handle(action,input))
+      reply(200,store.handle(action,input,{address,agent}))
     } catch (e) {
       const kind={400:'Invalid request',401:'Invalid seat',403:'Origin rejected',405:'Wrong method',
         413:'Oversized request',415:'Wrong content type',429:'Request limit'}[e.status]
-      if(kind)security.report(kind,address)
-      if(e.status===404&&path==='/api/lobby/join')security.report('Unknown lobby code',address)
-      if(!e.status)security.report('Service error',address)
+      if(kind)security.report(kind,address,agent)
+      if(e.status===404&&path==='/api/lobby/join')security.report('Unknown lobby code',address,agent)
+      if(!e.status)security.report('Service error',address,agent)
       if(!res.headersSent)reply(e.status||500,{error:e.status?e.message:'Lobby service unavailable.'})
     }
   })

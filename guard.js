@@ -4,9 +4,9 @@ export function guard(origin,monitor){
   const limits=new Map()
   function source(req){
     const ip=req.headers['x-real-ip']
-    return origin&&typeof ip==='string'&&isIP(ip)?ip:req.socket.remoteAddress
+    return origin&&typeof ip==='string'&&isIP(ip)?ip:req.socket.remoteAddress||'Unknown'
   }
-  function report(kind,ip){monitor?.event(kind,ip)}
+  function report(kind,ip,agent){monitor?.event(kind,ip,agent)}
   function allow(ip,action,max){
     const key=action+':'+ip
     let stats=limits.get(key)

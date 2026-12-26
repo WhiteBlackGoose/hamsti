@@ -1,3 +1,5 @@
+import WebSocket from 'ws'
+import {DatabaseSync} from 'node:sqlite'
 import {once} from 'node:events'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -79,7 +81,15 @@ test('dashboard requires authentication, persists through restarts and revokes o
   const set=login.headers.get('set-cookie')
   assert.match(set,/Secure; HttpOnly; SameSite=Strict; Path=\//)
   const cookie=set.split(';')[0]
-  const seat=store.handle('create',{name:'Plum',variant:4})
+  const agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1'
+  const headers={'content-type':'application/json','user-agent':agent,'x-real-ip':'192.0.2.10',origin}
+  const create=await fetch(url.replace('/admin','/api/lobby/create'),{method:'POST',headers,
+    body:JSON.stringify({name:'Plum',variant:4,source:'fake',client:{os:'fake'}})})
+  const seat=await create.json()
+  for(const field of ['192.0.2.10','Safari','iOS','source','client','fake'])assert.ok(!JSON.stringify(seat).includes(field))
+  const gamePage=await fetch(url.replace('/admin','/'),{headers})
+  await gamePage.text()
+  admin.monitor.flush()
   const saved=store.snapshot()
   await close()
   await boot(saved)
@@ -88,6 +98,80 @@ test('dashboard requires authentication, persists through restarts and revokes o
   assert.equal(data.total.joins,1)
   assert.equal(data.series.at(-1).warnings,3)
   for(const secret of [password,cookie,seat.token,verifier.digest])assert.ok(!JSON.stringify(data).includes(secret))
+  const [room]=data.active
+  const [player]=room.players
+  assert.equal(player.source,'192.0.2.10')
+  assert.equal(player.browser,'Safari 17')
+  assert.equal(player.device,'Phone')
+  assert.equal(player.os,'iOS')
+  assert.equal(data.connections.length,2)
+  assert.ok(!JSON.stringify(data).includes('AppleWebKit'))
+  const closeLobby=(token,from=origin,id=room.id)=>fetch(url+'/close',{method:'POST',headers:{origin:from,cookie:token},
+    body:new URLSearchParams({code:seat.code,id})})
+  assert.equal((await closeLobby('')).status,401)
+  assert.equal((await closeLobby(cookie,'https://other.invalid')).status,403)
+  assert.equal((await closeLobby(cookie,origin,'stale')).status,409)
+  const guest=store.handle('join',{code:seat.code,name:'Miso',variant:2})
+  const sockets=await Promise.all([seat,guest].map(async member=>{
+    const ws=new WebSocket(url.replace('http:','ws:').replace('/admin','/live'),{origin})
+    await once(ws,'open')
+    ws.send(JSON.stringify({token:member.token,code:member.code}))
+    ws.send(JSON.stringify([0,0,0,0,0,0,0,0,0]))
+    const [frame]=await once(ws,'message')
+    assert.ok(!frame.toString().includes('192.0.2.10'))
+    return ws
+  }))
+  const disconnected=Promise.all(sockets.map(s=>once(s,'close')))
+  assert.equal((await closeLobby(cookie)).status,200)
+  assert.deepEqual((await disconnected).map(([code])=>code),[4003,4003])
+  assert.equal(store.seat(seat),undefined)
+  assert.throws(()=>store.handle('join',{code:seat.code,name:'Miso',variant:2}),{status:404})
+  const ended=await (await report(cookie)).json()
+  assert.equal(ended.active.length,0)
+  assert.equal(ended.past[0].reason,'Owner closed')
+  assert.equal(ended.past[0].peak,2)
+  assert.ok(ended.events.some(e=>e.kind==='Owner closed lobby'&&e.code===seat.code))
   assert.equal((await post('/logout','',cookie)).status,303)
   assert.equal((await report(cookie)).status,401)
+})
+
+test('stale lobby control cannot close a new session on the same invite',()=>{
+  const store=lobbies()
+  const host=store.handle('create',{name:'Bun',variant:0})
+  const [first]=store.overview()
+  store.handle('leave',host)
+  const guest=store.handle('join',{name:'Kit',variant:1,code:host.code})
+  assert.equal(store.closeLobby(host.code,first.id),false)
+  assert.equal(store.handle('pulse',guest).players.length,1)
+})
+
+test('old events migrate and detailed logs last 100 days independently of chart totals',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'hamsti-log-test-'))
+  const file=join(dir,'dashboard.sqlite')
+  const old=new DatabaseSync(file)
+  let time=1750000000000
+  old.exec('CREATE TABLE events(t INTEGER,kind TEXT,source TEXT,count INTEGER)')
+  old.prepare('INSERT INTO events VALUES(?,?,?,?)').run(time,'Invalid seat','192.0.2.10',2)
+  old.close()
+  const stats=monitor(file,()=>time)
+  t.after(()=>{stats.close();rmSync(dir,{recursive:true})})
+  const store=lobbies(()=>time,stats)
+  store.restore('[]')
+  const agent='Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0'
+  const a=store.handle('create',{name:'Bean',variant:2},{address:'2001:db8::1',agent})
+  store.handle('leave',a)
+  stats.event('Request limit','2001:db8::1',agent)
+  stats.event('Request limit','2001:db8::1',agent)
+  time+=99*86400000
+  const data=stats.report(365)
+  assert.equal(data.past.length,1)
+  assert.equal(data.events.length,2)
+  assert.equal(data.events.find(e=>e.browser==='Firefox 136').count,2)
+  assert.equal(data.connections[0].device,'Desktop')
+  assert.equal(data.connections[0].os,'Linux')
+  assert.ok(!JSON.stringify(data).includes('Bean'))
+  time+=2*86400000
+  const after=stats.report(365)
+  assert.equal(after.events.length+after.connections.length+after.past.length,0)
+  assert.equal(after.total.joins,1)
 })

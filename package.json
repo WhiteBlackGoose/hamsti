@@ -11,6 +11,8 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
+    "bowser": "^2.15.1",
+    "mmdb-lib": "^3.0.5",
     "three": "0.160.0",
     "ws": "^8.23.4"
   },

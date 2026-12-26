@@ -1,6 +1,8 @@
+import {clientInfo} from './client.js'
 import {DatabaseSync} from 'node:sqlite'
 
 const hour=3600000, day=hour*24
+const retentionDays=100
 const bucket=(time,span)=>Math.floor(time/span)*span
 
 // Store population changes and hourly peaks even for visits between dashboard polls.
@@ -18,17 +20,27 @@ export function monitor(path,now=Date.now){
     CREATE TABLE IF NOT EXISTS hours(
       t INTEGER PRIMARY KEY, visits INTEGER, joins INTEGER, players INTEGER, rooms INTEGER, warnings INTEGER
     );
-    CREATE TABLE IF NOT EXISTS events(
-      t INTEGER, kind TEXT, source TEXT, count INTEGER, PRIMARY KEY(t,kind,source)
-    );
+    CREATE TABLE IF NOT EXISTS traffic(
+      stream TEXT, t INTEGER, kind TEXT, source TEXT, client TEXT, code TEXT, count INTEGER,
+      PRIMARY KEY(stream,t,kind,source,client,code)
+    ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, expires INTEGER, generation TEXT);
     CREATE TABLE IF NOT EXISTS checkpoint(t INTEGER);
   `)
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get()){
+    db.exec(`BEGIN;
+      INSERT INTO traffic SELECT 'security',t,kind,source,'{}','',count FROM events;
+      DROP TABLE events;
+      COMMIT;`)
+  }
   const record=db.prepare(`INSERT INTO visits VALUES(?,?,?,NULL,?,?,NULL)
     ON CONFLICT(id) DO UPDATE SET joins=excluded.joins,peak=excluded.peak`)
   const end=db.prepare('UPDATE visits SET finish=max(start,?),reason=? WHERE id=? AND finish IS NULL')
-  const log=db.prepare(`INSERT INTO events VALUES(?,?,?,?)
-    ON CONFLICT(t,kind,source) DO UPDATE SET count=count+excluded.count`)
+  const log=db.prepare(`INSERT INTO traffic VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT DO UPDATE SET count=count+excluded.count`)
+  const recent=db.prepare(`SELECT t,kind,source,client,code,count FROM traffic WHERE stream=?
+    ORDER BY t DESC,kind DESC,source DESC,client DESC,code DESC LIMIT 26 OFFSET ?`)
+  const rows=(stream,offset)=>recent.all(stream,offset).map(({client,...row})=>({...row,...JSON.parse(client)}))
   const rollup=db.prepare(`INSERT INTO hours VALUES(?,?,?,?,?,?)
     ON CONFLICT(t) DO UPDATE SET visits=visits+excluded.visits,joins=joins+excluded.joins,
     players=max(players,excluded.players),rooms=max(rooms,excluded.rooms),warnings=warnings+excluded.warnings`)
@@ -67,13 +79,37 @@ export function monitor(path,now=Date.now){
     }
     flush()
   }
-  function event(kind,source){
+  // Limit distinct groups per minute, including across regular flushes. High
+  // cardinality traffic beyond the limit is counted without storing more IPs.
+  let minute
+  const groups={connections:new Set(),security:new Set()}
+  function track(stream,kind,source,info,code=''){
     const t=bucket(now(),60000)
-    if(pending.size>=256){kind='Additional events';source='Multiple'}
-    const key=t+kind+source
+    if(t!==minute){
+      minute=t
+      for(const set of Object.values(groups))set.clear()
+    }
+    const group=groups[stream]
+    let client=JSON.stringify(info)
+    let key=JSON.stringify([stream,t,kind,source,client,code])
+    if(group.size>=128&&!group.has(key)){
+      key=stream+t
+      kind='Additional requests'
+      source='Multiple'
+      client='{}'
+      code=''
+    }else group.add(key)
     const row=pending.get(key)
     if(row)row.count++
-    else pending.set(key,{t,kind,source,count:1})
+    else pending.set(key,{stream,t,kind,source,client,code,count:1})
+  }
+  function event(kind,source,agent,code){
+    track('security',kind,source,clientInfo(agent),code)
+  }
+  function connection(kind,source,agent,code){
+    const info=clientInfo(agent)
+    track('connections',kind,source,info,code)
+    return {source,...info}
   }
   function flush(){
     const t=now()
@@ -81,8 +117,8 @@ export function monitor(path,now=Date.now){
       db.exec('BEGIN')
       try{
         for(const row of pending.values()){
-          log.run(row.t,row.kind,row.source,row.count)
-          if(row.kind!=='Admin signed in')sample(row.t,0,0,row.count)
+          log.run(row.stream,row.t,row.kind,row.source,row.client,row.code,row.count)
+          if(row.stream==='security'&&!['Admin signed in','Owner closed lobby'].includes(row.kind))sample(row.t,0,0,row.count)
         }
         db.exec('COMMIT')
         pending.clear()
@@ -95,15 +131,13 @@ export function monitor(path,now=Date.now){
     }
     if(t-lastClean>=hour||lastClean<0){
       db.prepare('DELETE FROM sessions WHERE expires<=?').run(t)
-      db.prepare('DELETE FROM visits WHERE finish<?').run(t-90*day)
-      db.prepare('DELETE FROM events WHERE t<?').run(t-14*day)
-      for(const [table,column,limit] of [['events','t',30000],['visits','finish',50000]]){
-        db.exec('DELETE FROM '+table+' WHERE rowid IN (SELECT rowid FROM '+table+' WHERE '+column+' IS NOT NULL ORDER BY '+column+' DESC LIMIT -1 OFFSET '+limit+')')
-      }
+      db.prepare('DELETE FROM visits WHERE finish<?').run(t-retentionDays*day)
+      const expire=db.prepare('DELETE FROM traffic WHERE stream=? AND t<?')
+      for(const stream of Object.keys(groups))expire.run(stream,t-retentionDays*day)
       lastClean=t
     }
   }
-  function report(days=1,history=0,security=0){
+  function report(days=1,history=0,security=0,connections=0){
     flush()
     const time=now(),span=days===1?hour:day
     const start=bucket(time,span)-(days===1?23:days-1)*span
@@ -111,10 +145,10 @@ export function monitor(path,now=Date.now){
       max(players) players, max(rooms) rooms, sum(warnings) warnings
       FROM hours WHERE t>=? GROUP BY time ORDER BY time`).all(span,start)
     const past=db.prepare('SELECT code,start,finish,joins,peak,reason FROM visits WHERE finish IS NOT NULL ORDER BY finish DESC,id DESC LIMIT 26 OFFSET ?').all(history)
-    const events=db.prepare('SELECT * FROM events ORDER BY t DESC,kind,source LIMIT 26 OFFSET ?').all(security)
-    return {time,span,start,series,past,events,
+    return {time,span,start,series,past,retentionDays,
+      events:rows('security',security),connections:rows('connections',connections),
       since:db.prepare('SELECT min(t) AS t FROM hours').get().t,
       total:db.prepare('SELECT sum(visits) visits,sum(joins) joins,max(players) peak FROM hours').get()}
   }
-  return {join,leave,resume,event,report,flush,db,close(){flush();db.close()}}
+  return {join,leave,resume,event,connection,report,flush,db,close(){flush();db.close()}}
 }

@@ -42,12 +42,23 @@
     <nav aria-label="View">
       <button data-tab="live" aria-pressed="true">Live</button>
       <button data-tab="history" aria-pressed="false">History</button>
+      <button data-tab="connections" aria-pressed="false">Connections</button>
       <button data-tab="security" aria-pressed="false">Security</button>
     </nav>
+    <div id="actionStatus" role="status"></div>
     <div id="records"></div>
     <div class="bar foot"><small id="note"></small><div class="bar" id="pager" hidden>
       <button id="prev" aria-label="Previous page">‹</button><span id="page"></span><button id="next" aria-label="Next page">›</button>
     </div></div>
   </section>
+  <div class="geo"><small>Locations are approximate. Device details come from request headers and can be inaccurate. <a href="https://db-ip.com/" rel="noreferrer">IP Geolocation by DB-IP</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a> · <span id="geoDate"></span></small></div>
 </main>
+<dialog id="closeDialog" class="panel" aria-labelledby="closeTitle">
+  <h2 id="closeTitle">Close lobby?</h2>
+  <p id="closeDescription"></p>
+  <div class="bar">
+    <button id="cancelClose" autofocus>Cancel</button>
+    <button class="danger" id="confirmClose">Close lobby</button>
+  </div>
+</dialog>
 </body></html>

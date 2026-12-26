@@ -21,7 +21,7 @@ function svg(tag,attrs){
   return n
 }
 let data,tab='live',request=0
-const offsets={history:0,security:0}
+const offsets={history:0,security:0,connections:0}
 const folded=new Set()
 function chart(id,metric,bins){
   const area=el(id),w=Math.max(260,area.clientWidth),h=170,left=38
@@ -77,8 +77,36 @@ function table(labels,rows){
   }
   return table
 }
+function pair(top,bottom){
+  const cell=node('div',undefined,'pair')
+  cell.append(top,node('small',bottom))
+  return cell
+}
+const address=p=>pair(node('code',p.source||'—'),p.location||'Unknown')
+const client=p=>pair(p.browser||'Unknown',[p.device,p.os].filter(Boolean).join(' · ')||'—')
+const dialog=el('closeDialog')
+let closing
+function confirmClose(room){
+  closing={code:room.code,id:room.id}
+  const n=room.players.length
+  text('closeTitle','Close lobby '+room.code+'?')
+  text('closeDescription','This disconnects '+n+(n===1?' player':' players')+' and permanently disables this invite. You can’t undo this.')
+  dialog.showModal()
+}
+el('cancelClose').onclick=()=>dialog.close()
+el('confirmClose').onclick=async()=>{
+  const {code,id}=closing
+  dialog.close()
+  text('actionStatus','Closing '+code+'…')
+  try{
+    const response=await fetch('/admin/close',{method:'POST',body:new URLSearchParams({code,id}),signal:AbortSignal.timeout(9000)})
+    if(response.status===401){location.replace('/admin');return}
+    text('actionStatus',response.ok?'Closed lobby '+code+'.':response.status===409?'That session has already ended.':'Could not close the lobby. Try again.')
+  }catch{text('actionStatus','Connection lost. Check the live list before retrying.')}
+  refresh()
+}
 function renderList(){
-  const {active,time,past,events}=data
+  const {active,time,past,events,connections,retentionDays}=data
   const records=el('records')
   const scroll=records.scrollLeft
   const list=document.createDocumentFragment()
@@ -88,32 +116,39 @@ function renderList(){
     if(!active.length)list.append(node('div','No active lobbies right now.','empty'))
     for(const room of active){
       const box=node('details'),label=node('summary')
-      box.open=!folded.has(room.code)
+      box.open=!folded.has(room.id)
       box.ontoggle=()=>{
-        if(box.isConnected)box.open?folded.delete(room.code):folded.add(room.code)
+        if(box.isConnected)box.open?folded.delete(room.id):folded.add(room.id)
       }
       const n=room.players.length
+      const close=node('button','Close lobby','close')
+      close.onclick=e=>{e.preventDefault();confirmClose(room)}
       label.append(node('code',room.code),node('span',n+(n===1?' player':' players'),'badge'),
-        node('small',duration(time-room.start)+'  ·  '+room.joins+' joins  ·  peak '+room.peak))
-      box.append(label,table(['Player','Hamster','Room','Status','In lobby','Last check-in'],room.players.map(p=>[
-        node('bdi',p.name),p.coat,p.room||'—',node('span',p.status,p.status==='Playing'?'good':''),
-        duration(time-p.joined),duration(time-p.seen)+' ago'
+        node('small',duration(time-room.start)+'  ·  '+room.joins+' joins  ·  peak '+room.peak),close)
+      box.append(label,table(['Player','Status','IP / Location','Browser / Device / OS','In lobby'],room.players.map(p=>[
+        pair(node('bdi',p.name),p.coat),pair(node('span',p.status,p.status==='Playing'?'good':''),p.room||'—'),
+        address(p),client(p),pair(duration(time-p.joined),'Seen '+duration(time-p.seen)+' ago')
       ])))
       list.append(box)
     }
   }else{
-    const history=tab==='history',rows=history?past:events
+    const history=tab==='history',security=tab==='security',rows=history?past:security?events:connections
     const offset=offsets[tab]
-    text('note',history?'Sessions end when the last player leaves or times out. Joins count arrivals, including returns. Up to 90 days of history.':
-      'Requests grouped by minute and source IP. Rejections and unknown paths can be benign. Sign-ins are excluded from warning totals. Up to 14 days of events.')
+    const notes={
+      history:'Sessions end when the last player leaves, times out or the owner closes the lobby. Joins include returns.',
+      connections:'Game page requests and lobby connections grouped by minute and client. Counts include page reloads.',
+      security:'Grouped by minute and client. Rejections can be benign. Owner actions are excluded from warning totals.'
+    }
+    text('note',notes[tab]+' Kept for '+retentionDays+' days.')
     el('prev').disabled=!offset
     el('next').disabled=rows.length<=25
     text('page','Page '+(offset/25+1))
     if(!rows.length)list.append(node('div',history?'No completed sessions yet.':'No recent events.','empty'))
     else if(history)list.append(table(['Lobby','Started','Ended','Duration','Joins','Peak players','Ended by'],
       past.slice(0,25).map(r=>[node('code',r.code),stamp(r.start),stamp(r.finish),duration(r.finish-r.start),r.joins,r.peak,r.reason])))
-    else list.append(table(['Time','Event','Source IP','Count'],events.slice(0,25).map(e=>[
-      stamp(e.t),node('span',e.kind,e.kind==='Admin signed in'?'good':'warn'),node('code',e.source),fmt(e.count)
+    else list.append(table(['Time','Event','IP / Location','Browser / Device / OS','Count'],rows.slice(0,25).map(e=>[
+      stamp(e.t),pair(node('span',e.kind,!security?'':['Admin signed in','Owner closed lobby'].includes(e.kind)?'good':'warn'),e.code),
+      address(e),client(e),fmt(e.count)
     ])))
   }
   records.replaceChildren(list)
@@ -127,6 +162,7 @@ function render(){
   for(let t=start;t<=time;t+=span)bins.push(indexed.get(t)||{time:t})
   const sum=key=>series.reduce((n,row)=>n+row[key],0)
   const players=active.flatMap(room=>room.players)
+  text('geoDate',data.geoDate?'Database '+data.geoDate:'Database unavailable')
   text('rooms',fmt(active.length))
   text('roomNote',fmt(sum('visits'))+' sessions in period')
   text('players',fmt(players.length))
@@ -161,6 +197,7 @@ async function refresh(){
 }
 for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>{
   tab=button.dataset.tab
+  text('actionStatus','')
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b===button))
   if(data)renderList()
 }
