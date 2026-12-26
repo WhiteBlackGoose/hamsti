@@ -3,6 +3,7 @@ import {networkInterfaces} from 'node:os'
 import {randomBytes} from 'node:crypto'
 import {existsSync,readFileSync,writeFileSync,renameSync,unlinkSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
+import {guard} from './guard.js'
 import {live} from './live.js'
 import {roomAt} from './src/geography.js'
 import {variants} from './src/variants.js'
@@ -17,11 +18,24 @@ function problem(status, message) {
   throw Object.assign(new Error(message), {status})
 }
 
-export function lobbies(now = Date.now) {
+export async function readBody(req){
+  const chunks=[]
+  let size=0
+  for await (const chunk of req){
+    size+=chunk.length
+    if(size>2048)problem(413,'Request too large.')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString()
+}
+
+export function lobbies(now = Date.now, monitor) {
   const rooms = new Map()
-  function remove(room,token){
+  function remove(room,token,reason,at){
     room.members.get(token).socket?.close(4001)
     room.members.delete(token)
+    monitor?.leave(room.run,room.members.size,at,reason)
+    if(!room.members.size)room.run=null
     room.dirty=true
   }
   function seat(input){
@@ -33,7 +47,7 @@ export function lobbies(now = Date.now) {
   }
   function prune(code, room, time) {
     for (const [token, member] of room.members) {
-      if (time - member.seen >= presenceMs) remove(room,token)
+      if (time - member.seen >= presenceMs) remove(room,token,'Timed out',room.active)
     }
     if (!room.members.size && time - room.active >= emptyMs) rooms.delete(code)
   }
@@ -71,7 +85,11 @@ export function lobbies(now = Date.now) {
       const occupied=new Set(Array.from(room.members.values(),m=>m.slot))
       let slot=0
       while(occupied.has(slot))slot++
-      room.members.set(token, {slot,id:randomBytes(8).toString('hex'), name, variant, seen:time})
+      room.members.set(token, {slot,id:randomBytes(8).toString('hex'), name, variant, seen:time, joined:time})
+      room.run??={id:randomBytes(12).toString('hex'),code,start:time,joins:0,peak:0}
+      room.run.joins++
+      room.run.peak=Math.max(room.run.peak,room.members.size)
+      monitor?.join(room.run,room.members.size)
     }
     const self = room.members.get(token)
     if (!self) problem(401, 'Your place in this lobby expired.')
@@ -85,7 +103,7 @@ export function lobbies(now = Date.now) {
       }
     }
     if (action === 'leave') {
-      remove(room,token)
+      remove(room,token,'Left',time)
       room.active = time
       return {left:true}
     }
@@ -97,28 +115,48 @@ export function lobbies(now = Date.now) {
   // sockets or trusting stale positions in the next version of the map.
   function snapshot(){
     sweep()
-    return JSON.stringify([...rooms].map(([code,{active,mill,members}])=>[
-      code,active,mill,Array.from(members,([token,{id,name,variant,seen,slot}])=>[token,{id,name,variant,seen,slot}])
+    return JSON.stringify([...rooms].map(([code,{active,mill,members,run}])=>[
+      code,active,mill,Array.from(members,([token,{id,name,variant,seen,slot,joined}])=>[token,{id,name,variant,seen,slot,joined}]),run
     ]))
   }
   function restore(json){
-    for(const [code,active,mill,entries] of JSON.parse(json)){
-      rooms.set(code,{active,mill,events:[],members:new Map(entries)})
+    const activeRuns=[]
+    for(const [code,active,mill,entries,saved] of JSON.parse(json)){
+      const members=new Map(entries)
+      const run=members.size?(saved||{id:randomBytes(12).toString('hex'),code,start:active,joins:members.size,peak:members.size}):null
+      rooms.set(code,{active,mill,events:[],members,run})
+      if(run)activeRuns.push({run,count:members.size})
     }
+    monitor?.resume(activeRuns)
     sweep()
   }
-  return {handle,sweep,seat,snapshot,restore}
+  function overview(){
+    sweep()
+    const active=[]
+    for(const {run,members} of rooms.values()){
+      if(!run)continue
+      const players=Array.from(members.values(),({name,variant,pose,joined,seen,socket})=>({
+        name,coat:variants[variant].name,joined:joined??run.start,seen,
+        room:pose?roomAt(pose[0],pose[2]):null,
+        status:socket?.readyState!==1?'Offline':!pose?'Loading':pose[7]?'Paused':'Playing'
+      }))
+      active.push({code:run.code,start:run.start,peak:run.peak,joins:run.joins,players})
+    }
+    return active.sort((a,b)=>b.start-a.start)
+  }
+  return {handle,sweep,seat,snapshot,restore,overview}
 }
 
 // Run the same service for local play, phones on the LAN and production.
 
-export function makeServer({html = readFileSync(new URL('./dist/index.html',import.meta.url)), origin, store=lobbies()} = {}) {
+export function makeServer({html = readFileSync(new URL('./dist/index.html',import.meta.url)), origin, store=lobbies(), admin} = {}) {
   const version=html.toString('utf8',0,512).match(/name="hamsti-version" content="([a-f0-9]+)"/)?.[1]
-  const attempts = new Map()
+  const security=guard(origin,admin?.monitor)
   const cleanup = setInterval(()=>{
     store.sweep()
-    for (const [key, val] of attempts) if (val.until <= Date.now()) attempts.delete(key)
-  }, 30_000)
+    security.clean()
+    if(admin)admin.monitor.flush()
+  }, 5000)
   cleanup.unref()
   const server = createServer({requestTimeout:12_000, headersTimeout:8_000}, async (req,res)=>{
     res.setHeader('Cache-Control','no-store')
@@ -129,45 +167,47 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
       res.writeHead(status, {'Content-Type':'application/json; charset=utf-8'})
       res.end(JSON.stringify(data))
     }
+    const address=security.source(req)
+    const path = req.url.split('?')[0]
     try {
-      const path = req.url.split('?')[0]
+      if(admin&&(path==='/admin'||path.startsWith('/admin/'))){
+        return await admin.route(req,res,path,security,store)
+      }
       if ((req.method === 'GET' || req.method === 'HEAD') && (path === '/' || path === '/index.html')) {
         res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Content-Length':html.length})
         return res.end(req.method === 'HEAD' ? undefined : html)
       }
       if(path==='/api/version'&&req.method==='GET')return reply(200,{version})
       const match = /^\/api\/lobby\/(create|join|pulse|variant|leave)$/.exec(path)
-      if (!match) problem(404,'Unknown path.')
+      if (!match) {
+        if(!['/favicon.ico','/robots.txt','/apple-touch-icon.png'].includes(path)){
+          const kind=/\/(?:\.env|\.git|\.ssh|config\.)/i.test(path)?'Private file request':
+            /\.(?:php|aspx|jsp)(?:$|\/)/i.test(path)?'Unexpected script request':'Unknown path'
+          security.report(kind,address)
+        }
+        problem(404,'Unknown path.')
+      }
       if (req.method !== 'POST') problem(405,'Use POST.')
       if (req.headers['sec-fetch-site']==='cross-site' || (origin && req.headers.origin && req.headers.origin!==origin))
         problem(403,'Invalid origin.')
       if (req.headers['content-type']?.split(';')[0] !== 'application/json') problem(415,'Expected JSON.')
       const action = match[1]
-      if (action==='create' || action==='join') {
-        const address = origin && req.headers['x-real-ip'] || req.socket.remoteAddress
-        const key = action + ':' + address
-        let stats = attempts.get(key)
-        if (!stats || stats.until <= Date.now()) {
-          stats = {count:0,until:Date.now()+60_000}
-          attempts.set(key,stats)
-        }
-        if (++stats.count > (action==='create'?30:180)) problem(429,'Too many requests. Please wait a minute.')
-      }
-      const chunks=[]
-      let size=0
-      for await (const chunk of req) {
-        size+=chunk.length
-        if (size>2048) problem(413,'Request too large.')
-        chunks.push(chunk)
-      }
+      const max={create:30,join:180,pulse:3600,leave:240,variant:120}[action]
+      if(!security.allow(address,action,max))problem(429,'Too many requests. Please wait a minute.')
+      const body=await readBody(req)
       let input
-      try {input=JSON.parse(Buffer.concat(chunks).toString())} catch {problem(400,'Invalid JSON.')}
+      try {input=JSON.parse(body)} catch {problem(400,'Invalid JSON.')}
       reply(200,store.handle(action,input))
     } catch (e) {
-      reply(e.status||500,{error:e.status?e.message:'Lobby service unavailable.'})
+      const kind={400:'Invalid request',401:'Invalid seat',403:'Origin rejected',405:'Wrong method',
+        413:'Oversized request',415:'Wrong content type',429:'Request limit'}[e.status]
+      if(kind)security.report(kind,address)
+      if(e.status===404&&path==='/api/lobby/join')security.report('Unknown lobby code',address)
+      if(!e.status)security.report('Service error',address)
+      if(!res.headersSent)reply(e.status||500,{error:e.status?e.message:'Lobby service unavailable.'})
     }
   })
-  live(server,store,origin)
+  live(server,store,origin,security)
   server.on('close',()=>clearInterval(cleanup))
   return server
 }
@@ -176,19 +216,29 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port=Number(process.env.PORT||5174)
   const lan=process.argv.includes('--lan')
   const host=lan?'0.0.0.0':'127.0.0.1'
-  const store=lobbies(),path=process.env.HAMSTI_SNAPSHOT
+  const path=process.env.HAMSTI_SNAPSHOT,origin=process.env.PUBLIC_ORIGIN
+  const config=process.env.HAMSTI_ADMIN
+  let admin
+  if(config&&existsSync(config)){
+    process.umask(0o077)
+    const {dashboard}=await import('./admin/server.js')
+    admin=dashboard(config,origin,readBody)
+  }
+  const store=lobbies(Date.now,admin?.monitor)
   if(path){
     if(existsSync(path)){
       store.restore(readFileSync(path,'utf8'))
       unlinkSync(path)
-    }
+    }else store.restore('[]')
     process.once('SIGTERM',()=>{
+      admin?.monitor.flush()
       writeFileSync(path+'.new',store.snapshot(),{mode:0o600})
       renameSync(path+'.new',path)
       process.exit(0)
     })
   }
-  makeServer({origin:process.env.PUBLIC_ORIGIN,store}).listen(port,host,()=>{
+  else store.restore('[]')
+  makeServer({origin,store,admin}).listen(port,host,()=>{
     if (!lan) console.log('Hamsti at http://127.0.0.1:'+port+'/')
     else {
       console.log('Open the same address on all devices on your Wi-Fi to share invites.')

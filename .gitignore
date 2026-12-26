@@ -1,2 +1,5 @@
 node_modules/
 hamsti.bundle
+admin.json
+owner-password.txt
+dashboard.sqlite*

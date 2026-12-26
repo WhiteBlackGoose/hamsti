@@ -9,3 +9,9 @@
 !package-lock.json
 !src/geography.js
 !src/physics.js
+
+!guard.js
+!admin/
+!admin/*.js
+!admin/*.html
+!admin/*.css

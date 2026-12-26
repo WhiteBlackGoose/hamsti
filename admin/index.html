@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hamsti · Lobby overview</title>
+<link rel="stylesheet" href="/admin/style.css">
+<script defer src="/admin/app.js"></script>
+</head><body>
+<header><div class="wrap bar">
+  <div class="brand">Hamsti <span>Owner</span></div>
+  <div id="status" role="status">Connecting…</div>
+  <form method="post" action="/admin/logout"><button>Sign out</button></form>
+</div></header>
+<main class="wrap">
+  <div class="bar title"><h1>Lobby overview</h1>
+    <select id="range" aria-label="Chart period">
+      <option value="1">Last 24 hours</option><option value="7">Last 7 days</option>
+      <option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option>
+    </select>
+  </div>
+  <div class="cards">
+    <article class="panel"><h2>Active lobbies</h2><strong id="rooms">—</strong><small id="roomNote"></small></article>
+    <article class="panel"><h2>Players now</h2><strong id="players">—</strong><small id="playerNote"></small></article>
+    <article class="panel"><h2>Player joins</h2><strong id="joins">—</strong><small id="joinNote"></small></article>
+    <article class="panel"><h2>Security events</h2><strong id="warnings">—</strong><small>In selected period</small></article>
+  </div>
+  <div class="charts">
+    <article class="panel">
+      <div class="bar"><h2>Lobby activity</h2><select id="activity" aria-label="Lobby metric">
+        <option value="visits">New sessions</option><option value="joins">Player joins</option><option value="rooms">Peak lobbies</option>
+      </select></div>
+      <div id="leftChart"></div>
+    </article>
+    <article class="panel">
+      <div class="bar"><h2>Trends</h2><select id="trend" aria-label="Trend metric">
+        <option value="players">Peak players</option><option value="warnings">Security events</option>
+      </select></div>
+      <div id="rightChart"></div>
+    </article>
+  </div>
+  <div class="bar foot"><small id="total"></small><small id="period"></small></div>
+  <section class="panel lists">
+    <nav aria-label="View">
+      <button data-tab="live" aria-pressed="true">Live</button>
+      <button data-tab="history" aria-pressed="false">History</button>
+      <button data-tab="security" aria-pressed="false">Security</button>
+    </nav>
+    <div id="records"></div>
+    <div class="bar foot"><small id="note"></small><div class="bar" id="pager" hidden>
+      <button id="prev" aria-label="Previous page">‹</button><span id="page"></span><button id="next" aria-label="Next page">›</button>
+    </div></div>
+  </section>
+</main>
+</body></html>

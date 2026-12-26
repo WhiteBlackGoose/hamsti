@@ -90,10 +90,11 @@ export function lobby(start){
     get('codeLabel').hidden=!join||invited
     code.required=join&&!invited
     get('nameLabel').hidden=solo
-    suggestion=invited?names[randomIndex(names)]:''
+    const defaults=invited||mode==='create'
+    suggestion=defaults?names[randomIndex(names)]:''
     nickname.placeholder=suggestion||'Enter your name'
-    nickname.required=!solo&&!invited
-    if(invited)form.elements.variant.value=String(randomIndex(variants))
+    nickname.required=!solo&&!defaults
+    if(defaults)form.elements.variant.value=String(randomIndex(variants))
     get('formTitle').textContent=solo?'Play solo':join?'Join lobby':'Create lobby'
     submit.textContent=solo?'Explore home':get('formTitle').textContent
     error.textContent=''

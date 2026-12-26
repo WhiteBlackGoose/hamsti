@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Owner sign-in · Hamsti</title><link rel="stylesheet" href="/admin/style.css">
+</head><body class="login">
+<main>
+  <form method="post" action="/admin/login" class="panel">
+    <div class="brand">Hamsti <span>Owner</span></div>
+    <h1>Welcome back</h1>
+    <input type="hidden" name="username" value="owner" autocomplete="username">
+    <label for="password">Admin password</label>
+    <input id="password" type="password" name="password" autocomplete="current-password" maxlength="128" required autofocus>
+    <!-- error -->
+    <button class="primary">Sign in</button>
+    <small>This browser will stay signed in for 90 days. Sign out on shared devices.</small>
+  </form>
+</main></body></html>

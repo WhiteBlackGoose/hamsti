@@ -39,25 +39,41 @@ function cleanChat(raw){
     .replace(/\s+/gu,' ').trim()
 }
 
-export function live(server,store,origin){
+export function live(server,store,origin,security){
+  const counts=new Map()
   const sockets=new WebSocketServer({noServer:true,maxPayload:512,perMessageDeflate:false})
   server.on('upgrade',(req,socket,head)=>{
-    if(req.url!=='/live'||!req.headers.origin||
-      (origin?req.headers.origin!==origin:req.headers.origin!=='http://'+req.headers.host)){
+    const ip=security.source(req)
+    if(!security.allow(ip,'upgrade',240)||(counts.get(ip)||0)>=96||sockets.clients.size>=3000){
+      security.report('Connection limit',ip)
       socket.destroy()
       return
     }
-    sockets.handleUpgrade(req,socket,head,ws=>sockets.emit('connection',ws))
+    if(req.url!=='/live'||!req.headers.origin||
+      (origin?req.headers.origin!==origin:req.headers.origin!=='http://'+req.headers.host)){
+      security.report('Socket origin rejected',ip)
+      socket.destroy()
+      return
+    }
+    sockets.handleUpgrade(req,socket,head,ws=>sockets.emit('connection',ws,ip))
   })
   const active=new Set()
-  sockets.on('connection',ws=>{
-    const timeout=setTimeout(()=>ws.terminate(),6000)
+  sockets.on('connection',(ws,ip)=>{
+    counts.set(ip,(counts.get(ip)||0)+1)
+    function reject(reason,code=1008){
+      if(ws.readyState!==WebSocket.OPEN)return
+      security.report(reason,ip)
+      ws.close(code)
+    }
+    const timeout=setTimeout(()=>{security.report('Socket auth timeout',ip);ws.terminate()},6000)
     let room,member,budget=40,reset=Date.now(),lastEvent=0
     ws.alive=true
     ws.on('pong',()=>ws.alive=true)
-    ws.on('error',()=>ws.terminate())
+    ws.on('error',()=>{security.report('Socket protocol error',ip);ws.terminate()})
     ws.on('close',()=>{
       clearTimeout(timeout)
+      if(counts.get(ip)===1)counts.delete(ip)
+      else counts.set(ip,counts.get(ip)-1)
       if(member?.socket!==ws)return
       delete member.socket
       delete member.pose
@@ -66,12 +82,13 @@ export function live(server,store,origin){
     ws.on('message',(data,binary)=>{
       const now=Date.now()
       if(now-reset>=1000){reset=now;budget=40}
-      if(binary||--budget<0)return ws.close(1008)
+      if(ws.readyState!==WebSocket.OPEN)return
+      if(binary||--budget<0)return reject(binary?'Invalid socket message':'Message limit')
       let msg
-      try {msg=JSON.parse(data)} catch {return ws.close(1007)}
+      try {msg=JSON.parse(data)} catch {return reject('Malformed socket data',1007)}
       if(!member){
         const seat=store.seat(msg)
-        if(!seat)return ws.close(4001)
+        if(!seat)return reject('Socket auth rejected',4001)
         clearTimeout(timeout)
         ;({room,member}=seat)
         member.socket?.close(4002)
@@ -101,7 +118,7 @@ export function live(server,store,origin){
         if(msg==='mill')room.mill=!room.mill
         room.events.push([member.id,msg])
         room.dirty=true
-      }else ws.close(1008)
+      }else reject('Invalid socket message')
     })
   })
   let then=performance.now()

@@ -7,6 +7,7 @@ services:
     environment:
       PUBLIC_ORIGIN: https://hamsti.wbg.gg
       HAMSTI_SNAPSHOT: /state/lobbies.json
+      HAMSTI_ADMIN: /state/admin.json
     volumes:
       - lobby_state:/state
     restart: unless-stopped

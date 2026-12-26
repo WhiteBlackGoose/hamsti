@@ -12,7 +12,7 @@ Use Node.js 22 or 24. Run `npm ci` once for Three.js, esbuild and the WebSocket 
 
 Use WASD or arrows to walk, drag to look, scroll to zoom, and press Space to interact. Esc or P pauses, M toggles sound. On touchscreens use the left stick, drag to look, pinch to zoom and tap the action button.
 
-Choose **Create lobby**, enter a display name and pick a hamster. You’ll go straight into the game. Pause to show friends the QR code or copy the invite link. Tap the QR code to enlarge it. Friends who follow the link can keep the suggested name and randomly selected hamster or choose their own before joining. They can also choose **Join lobby** and enter a link or the 12-character code manually. Anyone with the link can join.
+Choose **Create lobby** and keep the suggested name and hamster or pick your own. You’ll go straight into the game. Pause to show friends the QR code or copy the invite link. Tap the QR code to enlarge it. Friends who follow the link can keep the suggested name and randomly selected hamster or choose their own before joining. They can also choose **Join lobby** and enter a link or the 12-character code manually. Anyone with the link can join.
 
 In the pause menu, tap your hamster portrait to change characters without losing your place. Other players see the change immediately. Expand the player count to see where everyone is. The roster displays up to 64 players and refreshes about every two seconds.
 
@@ -21,6 +21,25 @@ The lobby simulates the ball, seesaw and wheel together. Walk on opposite ends o
 Press **/** or tap the chat button to type up to 100 characters. Press Enter or tap Send to speak, or Escape to cancel. A temporary bubble appears over your hamster. Messages are sent to the lobby, displayed to nearby players in view, and omitted from saved lobby data.
 
 One Node process keeps the lobby in memory. Players time out after 90 seconds of inactivity and backgrounded tabs try to rejoin on return. Empty lobbies expire after 30 minutes. The supplied Docker Compose setup saves memberships and the mill switch on graceful shutdown and restores them on startup. A crash or deleting the volume can still close lobbies.
+
+## Owner dashboard
+
+Open **/admin** over HTTPS. Sign in once per browser and save the password in your browser’s password manager. The site remembers that browser for 90 days using a secure, HTTP-only session cookie. Sign out to revoke the current session. Up to ten sessions are kept. Changing the password revokes all sessions when the server restarts.
+
+**Live** refreshes every five seconds. It shows current seats, including paused players and temporarily disconnected seats. **History** counts one session per continuous period with members. Joins include returning players. Peak is the highest simultaneous seat count. Timeout duration ends at the last known activity. If the process crashes, the last checkpoint estimates the end time. The 30-minute empty invite window is excluded. Lobby details are kept for up to 90 days or 50,000 completed sessions. Hourly summaries are kept indefinitely. UTC charts include the current partial interval. Gray marks indicate missing data. Tables use browser time. Solo games are local and excluded.
+
+**Security** groups application events by minute, event type and source IP. This includes denied sign-ins, rate limits, rejected WebSocket data, unknown paths and bad lobby requests. Ordinary mistakes and disconnected clients can trigger events. Successful sign-ins are logged separately from warning totals. The log retains up to 14 days or 30,000 groups. It excludes chat, credentials, raw URLs and request bodies. These are application events only. The dashboard cannot see traffic stopped upstream or attempts against other services.
+
+The Compose service reads a salted scrypt verifier from `/state/admin.json`. Without it the dashboard is disabled. SQLite data and login sessions live in the same private Docker volume. Use Node 24 for the dashboard. Always use an HTTPS proxy that overwrites X-Real-IP, and keep the backend on loopback. Back up the volume privately.
+
+To provision a new password or rotate an existing one, run the following from the project directory on a trusted machine. The first file is the password. Keep it private. Only the second file goes to the server.
+
+```sh
+umask 077
+dir=$(mktemp -d "$HOME/hamsti-owner.XXXXXXXX")
+node admin/password.js "$dir/owner-password.txt" "$dir/admin.json"
+ssh root@194.164.198.230 'cd /opt/hamsti && docker compose exec -T game sh -c "umask 077 && cat > /state/admin.new && mv /state/admin.new /state/admin.json" && docker compose restart game' < "$dir/admin.json"
+```
 
 ## Game updates
 

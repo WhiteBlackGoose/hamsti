@@ -1,0 +1,87 @@
+:root{color-scheme:light;--ink:#30251e;--muted:#776e64;--edge:#e6dfd4;--green:#147869;--gold:#bd621d;--red:#af372a}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f7f5ef;font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+.wrap{width:min(1160px,93%);margin:auto}
+header{background:#fffcf7;border-bottom:1px solid var(--edge);padding:16px 0}
+.bar,.brand,nav{display:flex;align-items:center;gap:14px}
+.brand,h1{font:700 32px/1.1 Georgia,serif;letter-spacing:-1.3px}
+.brand{margin-right:auto;gap:10px}
+.brand span,.badge{font:650 12px/1.6 system-ui;letter-spacing:.03em;padding:3px 10px;background:#ffe5b6;color:#713d11;border-radius:20px}
+h1{font-size:clamp(29px,4vw,42px);margin:0}
+.title{margin:34px 0 23px}
+.title,article .bar,.foot{justify-content:space-between}
+input,select,button{border:1px solid #dcd5c9;border-radius:10px;background:#fffefa;color:inherit;padding:9px 14px;font:600 13px/1.4 system-ui;cursor:pointer}
+button:hover,select:hover{background:#f8eedb}
+button:disabled{opacity:.42;cursor:default}
+:focus-visible{outline:3px solid #d78a37;outline-offset:3px}
+#status,small,.hint{color:var(--muted);font-size:13px}
+#status:before{content:'';display:inline-block;background:currentColor;padding:4px;border-radius:50%;margin-right:7px}
+#status.ok,.good{color:var(--green)}
+#status.error,[role=alert],.warn{color:var(--red)}
+.panel{background:#fffefa;padding:21px 23px;border:1px solid var(--edge);border-radius:18px;box-shadow:0 2px 3px #44230005;min-width:0}
+.cards,.charts{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+h2{font-size:15px;margin:0;font-weight:650}
+.cards strong{font:650 36px/1.45 system-ui;display:block;letter-spacing:-1px}
+.charts{margin:14px 0 10px;grid-template-columns:1fr 1fr}
+.charts select{font-size:12px;padding:7px}
+svg{display:block;width:100%;margin-top:14px;overflow:visible}
+svg text{fill:var(--muted);font:11px system-ui}
+svg line{stroke:var(--edge)}
+svg rect{fill:var(--green)}
+#rightChart rect{fill:var(--gold)}
+#rightChart rect.warn,svg rect.warn{fill:var(--red)!important}
+#rightChart rect.missing,svg rect.missing{fill:#eeeae2!important}
+svg rect:hover{opacity:.6}
+.hint{min-height:20px;margin-top:8px}
+.foot{flex-wrap:wrap;gap:6px}
+.lists{margin:26px 0 45px;padding:0}
+nav{border-bottom:1px solid var(--edge);padding:0 22px;gap:24px}
+nav button{padding:18px 0 15px;border:0;border-bottom:3px solid transparent;border-radius:0;font-size:15px;color:var(--muted)}
+nav button:hover{color:var(--ink);background:none}
+nav button[aria-pressed=true]{color:var(--ink);border-color:var(--green)}
+#records{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;text-align:left}
+th,td{padding:13px 22px;border-bottom:1px solid var(--edge)}
+th{font-size:12px;color:var(--muted);background:#faf8f3}
+code{font:600 13px ui-monospace,monospace;letter-spacing:.04em}
+summary{cursor:pointer;display:flex;align-items:center;gap:14px;padding:16px 22px;flex-wrap:wrap}
+summary:before{content:'›';font:22px/1 Georgia;transition:transform .1s}
+details[open] summary:before{transform:rotate(90deg)}
+summary small{margin-left:auto}
+details+details{border-top:1px solid var(--edge)}
+.badge{color:#0b6557;background:#d9f3ea}
+.lists .foot{padding:14px 22px}
+.lists .foot small{max-width:84ch}
+.empty{text-align:center;padding:35px 10px;color:var(--muted)}
+#pager{gap:10px}
+#pager button{font-size:20px;line-height:1}
+.login{background:radial-gradient(ellipse at top,#fce7bf,#f6f1e7);display:grid;place-items:center;min-height:100dvh}
+.login main{width:min(92%,398px)}
+.login form{padding:32px;box-shadow:0 18px 66px #77451517}
+.login h1{font-size:30px;margin:36px 0 21px}
+.login label{font-weight:600}
+.login input,.primary{width:100%;padding:12px;font-size:16px;margin:8px 0 16px}
+.login input{cursor:text}
+.primary{border:0;background:#245c4e;color:white}
+.primary:hover{background:#153e34}
+@media(max-width:850px){
+  .cards{grid-template-columns:1fr 1fr}
+  .charts{grid-template-columns:1fr}
+  article.panel{padding:16px}
+  .cards,.charts{gap:10px}
+}
+@media(max-width:540px){
+  header .bar{flex-wrap:wrap;gap:8px}
+  #status{order:3;width:100%}
+  h1{font-size:26px}
+  h2{font-size:14px}
+  small,.hint{font-size:12px}
+  .title{margin:19px 0;gap:5px}
+  select{padding:8px 4px;font-size:12px}
+  .cards strong{font-size:30px}
+  article.panel{padding:13px}
+  .lists .foot,summary,th,td{padding:12px}
+  summary{gap:9px}
+  summary small{width:100%;margin-left:17px}
+}
