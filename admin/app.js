@@ -11,7 +11,7 @@ function duration(ms){
 }
 function node(tag,value,cls){
   const n=document.createElement(tag)
-  if(value!==undefined)n.textContent=value
+  if(value!==undefined)n.append(value)
   if(cls)n.className=cls
   return n
 }

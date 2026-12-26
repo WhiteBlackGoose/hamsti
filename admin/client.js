@@ -11,6 +11,10 @@ const unknown='Unknown'
 // Traffic summaries use broad labels. User-Agent is untrusted and may contain arbitrary text.
 export function clientInfo(agent){
   if(!agent)return {}
+  // This scanner also advertises Chrome and macOS in its compatibility string.
+  if(/^visionheight\.com\/scan(?:\s|$)/i.test(agent)){
+    return {browser:'VisionHeight',os:unknown,device:'Scanner'}
+  }
   try{
     const {browser,os,platform}=Bowser.parse(agent.slice(0,512))
     const major=/^\d{1,4}\b/.exec(browser.version)?.[0]

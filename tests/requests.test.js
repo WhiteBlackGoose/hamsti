@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import WebSocket from 'ws'
 import {dashboard} from '../admin/server.js'
 import {generate} from '../admin/password.js'
+import {clientInfo} from '../admin/client.js'
 import {requestLog,target} from '../admin/requests.js'
 import {makeServer,lobbies,readBody} from '../server.js'
 
@@ -95,4 +96,10 @@ test('owner can trace an event to HTTP and socket details without storing creden
   for(const secret of ['private-body','hidden-key','hidden-value','private-data','ws-secret',password,cookie]){
     assert.ok(!JSON.stringify(all).includes(secret))
   }
+})
+
+test('scanner identifier takes precedence over Chrome compatibility text',()=>{
+  const agent='visionheight.com/scan Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/126.0.0.0 Safari/537.36'
+  assert.deepEqual(clientInfo(agent),{browser:'VisionHeight',os:'Unknown',device:'Scanner'})
+  assert.equal(clientInfo(agent.slice(agent.indexOf('Mozilla'))).browser,'Chrome 126')
 })
