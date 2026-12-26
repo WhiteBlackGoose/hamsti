@@ -38,7 +38,7 @@ export function game(renderer,mobile=false,variant=0,link){
     return target
   }
   const home=region(originalCount),door=region(sharedCount),wing=region(wingCount),addition=region(set.children.length)
-  const {actor,pose}=hamster(scene,false,mobile,variant)
+  const {actor,pose,changeVariant}=hamster(scene,false,mobile,variant)
   const sleep=clover(scene)
   const updateContact=contacts([home,door,addition,wing],actor,obstacles)
   const render=lens(renderer,scene,camera,mobile)
@@ -129,5 +129,5 @@ export function game(renderer,mobile=false,variant=0,link){
     draw(dt,speed,distance)
     return speed
   }
-  return {view,frame,resize,position:p,activity:play.state,interact:toys.use,rest:()=>link?.move(actor,0,play.state,true)}
+  return {view,frame,resize,changeVariant,position:p,activity:play.state,interact:toys.use,rest:()=>link?.move(actor,0,play.state,true)}
 }

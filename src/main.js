@@ -12,7 +12,7 @@ function start(variant,name,link){
   const renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance'})
   const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
   document.body.classList.toggle('touch',touch)
-  const {frame,resize,view,position,activity,interact,rest}=game(renderer,touch,variant,link)
+  const {frame,resize,changeVariant,view,position,activity,interact,rest}=game(renderer,touch,variant,link)
   const narrate=story(get('caption'),name),audio=soundscape()
   audio.start()
   const mute=get('sound'),pause=get('pause'),resume=get('resume'),status=get('activity')
@@ -72,7 +72,7 @@ function start(variant,name,link){
   pause.onclick=()=>setPause(!paused)
   resume.onclick=()=>setPause(false)
   addEventListener('keydown',e=>{
-    if(e.metaKey||e.ctrlKey||e.altKey||get('update').open||get('qrDialog').open)return
+    if(e.metaKey||e.ctrlKey||e.altKey||get('update').open||get('qrDialog').open||get('picker').open)return
     if(!paused&&speech.key(e))return
     if(e.code==='Escape'||e.code==='KeyP'){
       if(!e.repeat)setPause(!paused)
@@ -118,11 +118,12 @@ function start(variant,name,link){
     request=requestAnimationFrame(update)
   }
   request=requestAnimationFrame(update)
+  return changeVariant
 }
 lobby((variant,name,link)=>{
   get('welcome').hidden=true
   get('gameUI').hidden=false
-  try { start(variant,name,link) }
+  try { return start(variant,name,link) }
   catch(e) {
     get('gameUI').hidden=true
     get('welcome').hidden=false

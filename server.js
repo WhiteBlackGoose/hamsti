@@ -75,6 +75,15 @@ export function lobbies(now = Date.now) {
     }
     const self = room.members.get(token)
     if (!self) problem(401, 'Your place in this lobby expired.')
+    if (action === 'variant') {
+      if (!Number.isInteger(variant) || !variants[variant]) problem(400, 'Choose a hamsti.')
+      if (variant !== self.variant) {
+        if (self.changedAt !== undefined && time - self.changedAt < 1000) problem(429, 'Wait a moment before changing again.')
+        self.changedAt = time
+        self.variant = variant
+        room.dirty = true
+      }
+    }
     if (action === 'leave') {
       remove(room,token)
       room.active = time
@@ -82,7 +91,7 @@ export function lobbies(now = Date.now) {
     }
     room.active = self.seen = time
     const players = Array.from(room.members.values(), ({id,name,variant,pose}) => ({id,name,variant,room:pose?roomAt(pose[0],pose[2]):null}))
-    return {code, self:self.id, slot:self.slot, players, ...(action === 'pulse' ? {} : {token})}
+    return {code, self:self.id, slot:self.slot, players, ...(action === 'create' || action === 'join' ? {token} : {})}
   }
   // Carry seats across a graceful container replacement without persisting
   // sockets or trusting stale positions in the next version of the map.
@@ -127,7 +136,7 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
         return res.end(req.method === 'HEAD' ? undefined : html)
       }
       if(path==='/api/version'&&req.method==='GET')return reply(200,{version})
-      const match = /^\/api\/lobby\/(create|join|pulse|leave)$/.exec(path)
+      const match = /^\/api\/lobby\/(create|join|pulse|variant|leave)$/.exec(path)
       if (!match) problem(404,'Unknown path.')
       if (req.method !== 'POST') problem(405,'Use POST.')
       if (req.headers['sec-fetch-site']==='cross-site' || (origin && req.headers.origin && req.headers.origin!==origin))

@@ -12,7 +12,11 @@ Use Node.js 22 or 24. Run `npm ci` once for Three.js, esbuild and the WebSocket 
 
 Use WASD or arrows to walk, drag to look, scroll to zoom, and press Space to interact. Esc or P pauses, M toggles sound. On touchscreens use the left stick, drag to look, pinch to zoom and tap the action button.
 
-Choose **Create lobby**, enter a display name and pick a hamster. Friends can scan the QR code in the lobby or pause menu. Tap the code to enlarge it. You can also use **Copy link**. Friends can follow that link or choose **Join lobby** and enter the link or 12-character code. Anyone with the link can join. The roster displays up to 64 players and refreshes about every two seconds. After choosing **Explore home**, you can see your friends' hamsters move with their names above them. Check the pause menu for their current rooms. The lobby simulates the ball, seesaw and wheel together. Walk on opposite ends of the seesaw to balance it. Nearby players can hear the piano, and see the mill, bell, cake and bubble effects. Hamsters can bump noses. Back up if someone meets you in a narrow tunnel.
+Choose **Create lobby**, enter a display name and pick a hamster. You’ll go straight into the game. Pause to show friends the QR code or copy the invite link. Tap the QR code to enlarge it. Friends who follow the link can keep the suggested name and randomly selected hamster or choose their own before joining. They can also choose **Join lobby** and enter a link or the 12-character code manually. Anyone with the link can join.
+
+In the pause menu, tap your hamster portrait to change characters without losing your place. Other players see the change immediately. Expand the player count to see where everyone is. The roster displays up to 64 players and refreshes about every two seconds.
+
+The lobby simulates the ball, seesaw and wheel together. Walk on opposite ends of the seesaw to balance it. Nearby players can hear the piano, and see the mill, bell, cake and bubble effects. Hamsters can bump noses. Back up if someone meets you in a narrow tunnel.
 
 Press **/** or tap the chat button to type up to 100 characters. Press Enter or tap Send to speak, or Escape to cancel. A temporary bubble appears over your hamster. Messages are sent to the lobby, displayed to nearby players in view, and omitted from saved lobby data.
 

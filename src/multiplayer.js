@@ -117,6 +117,7 @@ export function companions(scene,camera,link,mobile){
         other.speed=0
         others.set(id,other)
       }
+      other.changeVariant(variant)
       const {actor}=other
       if(paused!==other.paused){
         if(other.tag)removeTag(other.tag)

@@ -135,7 +135,24 @@ function paws(actor,remote){
 }
 
 export function hamster(scene,asleep=false,mobile=false,variant=0,remote=false){
-  const actor=group(scene),torso=group(actor)
+  const actor=group(scene)
+  let model=dress(actor,asleep,mobile,variant,remote)
+  function changeVariant(next){
+    if(variant===next)return
+    model.dispose()
+    actor.clear()
+    variant=next
+    model=dress(actor,asleep,mobile,variant,remote)
+  }
+  return {actor,changeVariant,pose:(...args)=>model.pose(...args),dispose(){
+    actor.removeFromParent()
+    model.dispose()
+  }}
+}
+
+// Keep the same transform for movement, camera follow and contact shadows.
+function dress(actor,asleep,mobile,variant,remote){
+  const torso=group(actor)
   const neck=group(torso,0,.56,-.27),head=group(neck,0,-.56,.27)
   actor.scale.set(...variants[variant].size)
   coat(torso,neck,asleep,mobile,variant,remote)
@@ -199,7 +216,6 @@ export function hamster(scene,asleep=false,mobile=false,variant=0,remote=false){
     }
   }
   function dispose(){
-    actor.removeFromParent()
     const shared=[skin,pink,black,dark,shine,glint,lip,white,down]
     const owned=new Set()
     actor.traverse(m=>{
@@ -209,5 +225,5 @@ export function hamster(scene,asleep=false,mobile=false,variant=0,remote=false){
     })
     for(const mat of owned)mat.dispose()
   }
-  return {actor,pose,dispose}
+  return {pose,dispose}
 }

@@ -10,6 +10,10 @@ import mocha from '../assets/hamsti-3.webp'
 import pepper from '../assets/hamsti-4.webp'
 
 const portraits=[pebble,honey,pearl,mocha,pepper]
+const names=['Pip','Mochi','Pudding','Button','Waffles','Biscuit','Sprout','Maple','Nibbles',
+  'Peanut','Churro','Marshmallow','Dumpling','Miso','Hazel','Boba','Poppy','Toffee','Pumpkin',
+  'Muffin','Pickle','Tater Tot','Cinnamon','Bean','Acorn','Crumble','Jellybean','Pancake','Kiwi','Puff']
+const randomIndex=list=>Math.floor(Math.random()*list.length)
 const get=id=>document.getElementById(id)
 function portrait(index){
   const img=document.createElement('img')
@@ -46,20 +50,23 @@ export function lobby(start){
   const form=get('profile'),code=get('code'),nickname=get('nickname'),error=get('formError')
   const invite=get('invite'),copy=get('copy'),network=get('network'),submit=get('confirm')
   const qrDialog=get('qrDialog'),showQR=get('showQR')
+  const picker=get('picker'),changeForm=get('changeForm'),change=get('change')
+  const url=new URL(location.href)
+  let link,myId,slot,liveStatus='',mode,profile,session,timer,busy=false,leaving=false,roster=''
+  let changeVariant,suggestion='',revision=0
   showQR.onclick=()=>qrDialog.showModal()
+  qrDialog.onclick=event=>{if(event.target===qrDialog)qrDialog.close()}
   function setInvite(){
     const link=new URL('/',url)
     link.searchParams.set('lobby',session.code)
     invite.value=link.href
-    get('roomCode').textContent=get('qrCodeLabel').textContent=session.code
+    get('roomCode').textContent=session.code
     const qr=qrcode(0,'M')
     qr.addData(link.href)
     qr.make()
     get('inviteQR').src=get('largeQR').src=qr.createDataURL(10)
   }
-  document.addEventListener('hamsti-update',()=>qrDialog.close())
-  const url=new URL(location.href)
-  let link,myId,slot,liveStatus='',mode,profile,session,timer,busy=false,leaving=false,roster=''
+  document.addEventListener('hamsti-update',()=>{qrDialog.close();picker.close()})
   get('homeScene').style.backgroundImage='url("'+scene+'")'
   variants.forEach(({name},i)=>{
     get('lineup').append(portrait(i))
@@ -75,15 +82,18 @@ export function lobby(start){
     get('coats').append(label)
   })
 
-  function select(action){
+  function select(action,invited=false){
     mode=action
     get('opening').hidden=true
     form.hidden=false
     const join=mode==='join',solo=mode==='solo'
-    get('codeLabel').hidden=!join
-    code.required=join
+    get('codeLabel').hidden=!join||invited
+    code.required=join&&!invited
     get('nameLabel').hidden=solo
-    nickname.required=!solo
+    suggestion=invited?names[randomIndex(names)]:''
+    nickname.placeholder=suggestion||'Enter your name'
+    nickname.required=!solo&&!invited
+    if(invited)form.elements.variant.value=String(randomIndex(variants))
     get('formTitle').textContent=solo?'Play solo':join?'Join lobby':'Create lobby'
     submit.textContent=solo?'Explore home':get('formTitle').textContent
     error.textContent=''
@@ -103,6 +113,9 @@ export function lobby(start){
   function display({players,self,slot:seat}){
     myId=self;slot=seat
     link?.update(self)
+    const player=players.find(p=>p.id===self)
+    profile.name=player.name
+    if(profile.variant!==player.variant)applyCoat(player.variant)
     network.textContent=liveStatus
     const key=JSON.stringify([self,players])
     if(key===roster)return
@@ -124,6 +137,7 @@ export function lobby(start){
   async function pulse(){
     if(!session||busy||leaving)return
     busy=true
+    const before=revision
     try {
       let result
       try {result=await request('pulse',session)}
@@ -134,14 +148,14 @@ export function lobby(start){
         session.token=result.token
         if(leaving){request('leave',session).catch(()=>{});return}
       }
-      display(result)
+      if(before===revision)display(result)
       schedule(document.hidden?20_000:2200)
     } catch(e) {
       if(e.status===404||e.status===409){
         get('count').textContent=''
         network.textContent=e.status===404?'Lobby closed':'Lobby full'
         get('members').replaceChildren()
-        copy.disabled=invite.disabled=showQR.hidden=true
+        get('pauseDetails').hidden=get('roster').hidden=showQR.hidden=true
         qrDialog.close()
         link?.close()
         session=null
@@ -155,19 +169,58 @@ export function lobby(start){
     if(!document.hidden&&session&&!busy)schedule(0)
   })
 
-  function enter(){
-    if(mode!=='solo'){
-      if(session)link=channel(session,myId,slot,text=>{network.textContent=liveStatus=text})
-      get('pauseDetails').append(get('details'))
-      get('quit').textContent='Leave lobby'
+  function applyCoat(variant){
+    changeVariant?.(variant)
+    profile.variant=variant
+    change.querySelector('img')?.remove()
+    change.prepend(portrait(variant))
+    change.title='Change character ('+variants[variant].name+')'
+  }
+  change.onclick=()=>{
+    changeForm.elements.variant.value=String(profile.variant)
+    get('changeError').textContent=''
+    picker.showModal()
+  }
+  get('cancelCoat').onclick=()=>picker.close()
+  changeForm.onsubmit=async event=>{
+    event.preventDefault()
+    const variant=Number(changeForm.elements.variant.value)
+    const save=get('saveCoat')
+    if(save.disabled)return
+    if(variant===profile.variant){picker.close();return}
+    save.disabled=true
+    try {
+      if(session){
+        const result=await request('variant',{...session,variant})
+        revision++
+        display(result)
+      }else applyCoat(variant)
+      picker.close()
+    } catch(e) {get('changeError').textContent=e.message}
+    finally {save.disabled=false}
+  }
+
+  function enter(result){
+    if(session){
+      setInvite()
+      display(result)
+      schedule(2200)
+      history.replaceState(null,'',invite.value)
+      link=channel(session,myId,slot,text=>{network.textContent=liveStatus=text})
+      get('pauseDetails').hidden=get('roster').hidden=showQR.hidden=false
+    }else{
+      get('quit').title='Leave game'
+      get('quit').setAttribute('aria-label','Leave game')
     }
-    start(profile.variant,mode==='solo'?'Pip':profile.name,link)
+    changeForm.prepend(form.querySelector('fieldset'))
+    applyCoat(profile.variant)
+    changeVariant=start(profile.variant,session?profile.name:'Pip',link)
   }
   form.onsubmit=async e=>{
     e.preventDefault()
     if(submit.disabled)return
     error.textContent=''
-    profile={name:nickname.value.trim(),variant:Number(form.elements.variant.value)}
+    profile={name:nickname.value.trim()||suggestion,variant:Number(form.elements.variant.value)}
     if(mode==='solo'){enter();return}
     if(!profile.name){error.textContent='Enter your name.';return}
     const room=readCode(code.value)
@@ -181,13 +234,7 @@ export function lobby(start){
     try {
       const result=await request(mode,{...profile,code:room})
       session={code:result.code,token:result.token}
-      profile.name=result.players.find(p=>p.id===result.self).name
-      setInvite()
-      display(result)
-      form.hidden=true
-      get('waiting').hidden=false
-      schedule(2200)
-      history.replaceState(null,'',invite.value)
+      enter(result)
     } catch(e) {error.textContent=e.message}
     finally {submit.disabled=get('back').disabled=false;submit.textContent=title}
   }
@@ -198,13 +245,15 @@ export function lobby(start){
     let copied=false
     try {await navigator.clipboard.writeText(invite.value);copied=true}
     catch {
+      invite.hidden=false
       invite.focus()
       invite.select()
       try {copied=document.execCommand('copy')} catch {}
+      if(copied){invite.hidden=true;copy.focus()}
     }
-    copy.textContent=copied?'Copied!':'Select & copy'
+    get('copyStatus').textContent=copied?'Link copied!':'Select & copy'
     clearTimeout(reset)
-    reset=setTimeout(()=>copy.textContent='Copy link',2200)
+    reset=setTimeout(()=>get('copyStatus').textContent='Scan to join',2200)
   }
   function disconnect(){
     if(leaving)return
@@ -213,8 +262,7 @@ export function lobby(start){
     clearTimeout(timer)
     if(session)request('leave',session).catch(()=>{})
   }
-  get('play').onclick=enter
-  get('leave').onclick=get('quit').onclick=()=>{
+  get('quit').onclick=()=>{
     disconnect()
     location.replace(new URL(url.pathname,url).href)
   }
@@ -236,7 +284,7 @@ export function lobby(start){
   }
   if(url.searchParams.has('lobby')){
     code.value=readCode(url.searchParams.get('lobby'))
-    select('join')
+    select('join',/^[A-F0-9]{12}$/.test(code.value))
     if(saved?.session?.code===code.value){
       const previous=saved.session
       nickname.value=saved.profile.name
@@ -245,12 +293,7 @@ export function lobby(start){
       submit.textContent='Returning to lobby…'
       request('pulse',previous).then(result=>{
         session=previous;profile=saved.profile
-        setInvite()
-        display(result)
-        form.hidden=true
-        get('waiting').hidden=false
-        schedule(2200)
-        if(saved.playing)enter()
+        enter(result)
       }).catch(e=>{
         error.textContent=e.message
         submit.textContent='Join lobby'

@@ -26,7 +26,7 @@ button:disabled{opacity:.6;cursor:wait}
 .back:hover{background:#ffde9e22}
 .card h1{margin-bottom:26px;font-size:clamp(26px,6vw,36px)}
 #profile{padding-bottom:32px}
-#profile>label,fieldset,.row{display:block;text-align:left;font-weight:650;margin:18px 0 0;font-size:14px}
+#profile>label,fieldset{display:block;text-align:left;font-weight:650;margin:18px 0 0;font-size:14px}
 input{display:block;width:100%;min-width:0;font:inherit;font-weight:500;font-size:16px;padding:12px 14px;color:#422213;background:#fff2da;border:1px solid #e3b989;border-radius:12px;margin:7px 0 0;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 input:focus-visible{outline:2px solid #ffca77;outline-offset:2px}
 fieldset,legend{border:0;padding:0;min-width:0}
@@ -39,25 +39,49 @@ fieldset,legend{border:0;padding:0;min-width:0}
 #coats input:checked+span:after{content:"✓";position:absolute;right:-2px;top:-5px;border-radius:50%;background:#ffce86;color:#462311;font:bold 13px/19px system-ui;width:19px}
 #coats img{width:100%;display:block}
 .card .primary{width:100%}
-#formError:empty{display:none}
-#formError,#network{color:#ffbf94}
-.row,#members li{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#roomCode,#invite{font:14px monospace}
-.share{display:grid;grid-template-columns:minmax(0,1fr) clamp(108px,32vw,148px);align-items:center;align-content:center;gap:10px 14px;margin:12px 0 20px}
-#invite{align-self:end;margin:0;height:44px;text-overflow:ellipsis}
-#copy{align-self:start;border-radius:12px;font-size:14px;min-height:44px;padding:0 10px}
-#showQR{grid-column:2;grid-row:1/3;align-self:center;border:0;border-radius:12px;background:white;padding:0;cursor:zoom-in}
-#showQR:hover{box-shadow:0 0 0 3px #ffce86}
+#formError:empty,#changeError:empty,#network:empty{display:none}
+#formError,#network,#changeError{color:#ffbf94}
+#pauseLayer{position:fixed;inset:0;display:flex;background:#20120766;backdrop-filter:blur(5px);overflow:auto;z-index:2;touch-action:pan-y;padding:calc(var(--top) + 52px) var(--right) var(--bottom) var(--left)}
+#pauseCard{width:min(100%,448px);padding:22px 24px;text-align:center}
+#pauseCard h1{margin:0 0 17px;font-size:34px}
+#showQR,#qrDialog button{display:block;border:0;border-radius:20px;background:white;padding:0;cursor:zoom-in}
+#showQR{width:min(100%,max(210px,100dvh - 350px));margin:auto}
 #inviteQR,#largeQR{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:inherit}
-#pauseDetails .share{grid-template-columns:minmax(0,1fr) 111px}
+.inviteRow,.pauseActions{display:flex;align-items:center;justify-content:center;gap:14px}
+.inviteRow{margin:12px auto 16px;text-align:left}
+#copyStatus{font-size:13px;font-weight:600;color:#ffda97}
+#roomCode{display:block;margin-top:3px;font:600 16px monospace;letter-spacing:1.5px;user-select:text;-webkit-user-select:text}
+#invite{margin:0 0 16px}
+#network{margin:8px 0}
+.round{width:50px;height:50px;padding:0;flex-shrink:0;border-radius:50%;background:#ffdfaa12;border-color:#ffdc9b70}
+.round:hover{background:#ffdfaa28;border-color:#ffdc9b}
+#copy{width:44px;height:44px}
+#change{position:relative;background:linear-gradient(#ffebbf,#dd994d)}
+#change img{width:100%;height:100%;object-fit:contain;border-radius:50%}
+#change svg{position:absolute;bottom:-2px;right:-3px;background:#ffe5ac;padding:3px;border-radius:50%;color:#51290f;width:19px;height:19px;stroke-width:2.5}
+#quit{color:#ffc7a6}
+#roster summary{cursor:pointer;color:#ffdfac;padding:14px 0 4px;margin-bottom:-7px}
 #members{max-height:min(28vh,245px);overflow:auto;margin:8px 0 0;list-style:none;padding:0}
-#members li{justify-content:flex-start;background:#ffeab512;margin:4px 0;padding:3px 14px 3px 6px;border-radius:15px}
+#members li{display:flex;align-items:center;gap:8px;background:#ffeab512;margin:4px 0;padding:3px 14px 3px 6px;border-radius:15px}
 #members img{width:46px}
 #members bdi{overflow-wrap:anywhere;text-align:left}
 #members small{margin-left:auto;color:#ffdb97}
-.note{color:#ffe0b9;line-height:1.55;font-size:13px;margin:17px auto}
-#pauseLayer{display:flex}
-#pauseLayer section{margin:auto;min-width:0}
+#picker{width:min(94vw,560px);text-align:center;color:#fff4db;touch-action:pan-y}
+#qrDialog{width:min(94vw,94dvh,830px);padding:0;border:0;background:white;touch-action:pan-y}
+#qrDialog button{width:100%;cursor:zoom-out}
+@media(max-width:540px){
+  #pauseCard{padding:16px 14px}
+  .pauseActions{gap:10px}
+}
+@media(min-width:570px) and (max-height:640px){
+  #pauseLayer{padding-top:var(--top)}
+  .paused #pause{display:none}
+  #pauseCard:has(#showQR:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(222px,.9fr);grid-template-rows:1fr auto .7fr;column-gap:20px;align-items:center;width:min(100%,730px);padding:16px}
+  #pauseCard h1{margin-bottom:4px;align-self:end}
+  #pauseOptions{align-self:start;min-width:0}
+  #showQR{grid-column:1;grid-row:1/4;width:min(100%,100dvh - 72px)}
+  .pauseActions{gap:8px}
+}
 @media(max-width:540px){
   .card{padding:24px 14px 14px;border-radius:23px}
   .card h1{margin-bottom:20px}
@@ -66,7 +90,6 @@ fieldset,legend{border:0;padding:0;min-width:0}
   .choices button{font-size:14px;padding:0 6px;gap:4px}
   #coats{gap:3px}
   #coats span{font-size:clamp(10px,2.9vw,13px);border-radius:11px}
-  #pauseLayer section{padding:20px 14px}
 }
 @media(max-height:520px){
   #opening{padding:0}
@@ -75,12 +98,8 @@ fieldset,legend{border:0;padding:0;min-width:0}
   #lineup{width:min(100%,138vh);margin:1vh auto 5vh}
   .subtle{margin-top:5px}
 }
-#qrDialog{width:min(380px,92vw);text-align:center;color:#fff4db;padding:24px;touch-action:pan-y}
-#qrDialog h1{font-size:30px;margin:0 0 18px}
-#largeQR{width:min(100%,52dvh);margin:auto;border-radius:14px}
-#qrCodeLabel{font:600 16px monospace;letter-spacing:2px;color:#ffdc94;margin:15px auto 20px;user-select:text}
 #update{position:fixed;inset:0;text-align:center;color:#fff4db;width:min(410px,90vw);padding:30px}
-#qrDialog::backdrop,#update::backdrop{background:#1b1009a8;backdrop-filter:blur(7px)}
+#picker::backdrop,#qrDialog::backdrop,#update::backdrop{background:#1b1009a8;backdrop-filter:blur(7px)}
 #update h1{font-size:29px;margin:0}
 #update p{margin:18px 0 24px}
 #update strong{color:#ffd480;font-variant-numeric:tabular-nums}
