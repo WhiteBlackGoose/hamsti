@@ -1,3 +1,4 @@
+import {requestLog} from './requests.js'
 import {clientInfo} from './client.js'
 import {DatabaseSync} from 'node:sqlite'
 
@@ -6,9 +7,10 @@ const retentionDays=100
 const bucket=(time,span)=>Math.floor(time/span)*span
 
 // Store population changes and hourly peaks even for visits between dashboard polls.
-// Never put names, chat, session tokens or raw request text in the history.
+// Keep per-request details separate from the lobby and traffic summaries.
 export function monitor(path,now=Date.now){
   const db=new DatabaseSync(path)
+  const requests=requestLog(path===':memory:'?path:path+'.requests',now,retentionDays)
   db.exec(`
     PRAGMA journal_mode=WAL;
     PRAGMA synchronous=NORMAL;
@@ -112,6 +114,7 @@ export function monitor(path,now=Date.now){
     return {source,...info}
   }
   function flush(){
+    requests.flush()
     const t=now()
     if(pending.size){
       db.exec('BEGIN')
@@ -150,5 +153,5 @@ export function monitor(path,now=Date.now){
       since:db.prepare('SELECT min(t) AS t FROM hours').get().t,
       total:db.prepare('SELECT sum(visits) visits,sum(joins) joins,max(players) peak FROM hours').get()}
   }
-  return {join,leave,resume,event,connection,report,flush,db,close(){flush();db.close()}}
+  return {join,leave,resume,event,connection,report,flush,db,requests,close(){flush();requests.close();db.close()}}
 }

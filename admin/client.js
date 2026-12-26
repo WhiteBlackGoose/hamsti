@@ -8,7 +8,7 @@ const systems=new Set(Object.values(Bowser.OS_MAP))
 const devices={mobile:'Phone',tablet:'Tablet',desktop:'Desktop',tv:'TV',bot:'Bot'}
 const unknown='Unknown'
 
-// Only retain broad labels. User-Agent is untrusted and may contain arbitrary text.
+// Traffic summaries use broad labels. User-Agent is untrusted and may contain arbitrary text.
 export function clientInfo(agent){
   if(!agent)return {}
   try{

@@ -20,11 +20,15 @@ export function dashboard(config,origin,readBody){
   let checking=0
   async function route(req,res,path,security,store){
     const ip=security.source(req)
-    const event=kind=>stats.event(kind,ip,req.headers['user-agent'])
+    const event=(kind,code)=>{
+      req.auditEvent=kind
+      stats.event(kind,ip,req.headers['user-agent'],code)
+    }
     res.setHeader('X-Robots-Tag','noindex, nofollow')
     res.setHeader('Referrer-Policy','same-origin')
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
     const send=(status,body,type='text/plain')=>{
+      res.setHeader('Content-Length',Buffer.byteLength(body))
       res.writeHead(status,{'Content-Type':type+'; charset=utf-8'})
       res.end(body)
     }
@@ -55,7 +59,7 @@ export function dashboard(config,origin,readBody){
         const params=new URLSearchParams(await readBody(req))
         const code=params.get('code')
         if(!store.closeLobby(code,params.get('id')))return send(409,'This lobby session has already ended.')
-        stats.event('Owner closed lobby',ip,req.headers['user-agent'],code)
+        event('Owner closed lobby',code)
         return send(200,'Closed')
       }
       if(path==='/admin/logout'){
@@ -89,9 +93,14 @@ export function dashboard(config,origin,readBody){
       return send(401,'Sign in required')
     }
     if(path==='/admin/app.js')return send(200,files.get('app.js'),'text/javascript')
-    if(path!=='/admin/data')return send(404,'Not found')
+    if(path!=='/admin/data'&&path!=='/admin/requests')return send(404,'Not found')
     if(!security.allow(ip,'dashboard',120))return block()
     const params=new URLSearchParams(req.url.split('?')[1])
+    if(path==='/admin/requests'){
+      const log=stats.requests.list(params)
+      enrich(log.rows)
+      return send(200,JSON.stringify(log),'application/json')
+    }
     const offset=name=>Math.max(0,Math.min(50000000,parseInt(params.get(name),10)||0))
     const days=Number(params.get('days'))
     const active=store.overview()

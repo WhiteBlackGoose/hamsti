@@ -23,6 +23,7 @@ export async function readBody(req){
   let size=0
   for await (const chunk of req){
     size+=chunk.length
+    req.received=size
     if(size>2048)problem(413,'Request too large.')
     chunks.push(chunk)
   }
@@ -180,10 +181,17 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Frame-Options','DENY')
     const reply = (status, data)=>{
+      const body=JSON.stringify(data)
+      res.setHeader('Content-Length',Buffer.byteLength(body))
       res.writeHead(status, {'Content-Type':'application/json; charset=utf-8'})
-      res.end(JSON.stringify(data))
+      res.end(body)
     }
     const address=security.source(req),agent=req.headers['user-agent']
+    security.audit(req,address,res)
+    const event=kind=>{
+      req.auditEvent=kind
+      security.report(kind,address,agent)
+    }
     const path = req.url.split('?')[0]
     try {
       if(admin&&(path==='/admin'||path.startsWith('/admin/'))){
@@ -191,7 +199,8 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
       }
       if ((req.method === 'GET' || req.method === 'HEAD') && (path === '/' || path === '/index.html')) {
         if(req.method==='GET')admin?.monitor.connection('Game page',address,agent)
-        res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Content-Length':html.length})
+        res.setHeader('Content-Length',html.length)
+        res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'})
         return res.end(req.method === 'HEAD' ? undefined : html)
       }
       if(path==='/api/version'&&req.method==='GET')return reply(200,{version})
@@ -200,7 +209,7 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
         if(!['/favicon.ico','/robots.txt','/apple-touch-icon.png'].includes(path)){
           const kind=/\/(?:\.env|\.git|\.ssh|config\.)/i.test(path)?'Private file request':
             /\.(?:php|aspx|jsp)(?:$|\/)/i.test(path)?'Unexpected script request':'Unknown path'
-          security.report(kind,address,agent)
+          event(kind)
         }
         problem(404,'Unknown path.')
       }
@@ -218,9 +227,9 @@ export function makeServer({html = readFileSync(new URL('./dist/index.html',impo
     } catch (e) {
       const kind={400:'Invalid request',401:'Invalid seat',403:'Origin rejected',405:'Wrong method',
         413:'Oversized request',415:'Wrong content type',429:'Request limit'}[e.status]
-      if(kind)security.report(kind,address,agent)
-      if(e.status===404&&path==='/api/lobby/join')security.report('Unknown lobby code',address,agent)
-      if(!e.status)security.report('Service error',address,agent)
+      if(kind)event(kind)
+      if(e.status===404&&path==='/api/lobby/join')event('Unknown lobby code')
+      if(!e.status)event('Service error')
       if(!res.headersSent)reply(e.status||500,{error:e.status?e.message:'Lobby service unavailable.'})
     }
   })

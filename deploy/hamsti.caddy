@@ -2,5 +2,9 @@ hamsti.wbg.gg {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:17574 {
 		header_up X-Real-IP {remote_host}
+		header_up X-Hamsti-Port {http.request.remote.port}
+		header_up X-Hamsti-Protocol {http.request.proto}
+		header_up X-Hamsti-TLS {http.request.tls.version}
+		header_up X-Hamsti-Cipher {http.request.tls.cipher_suite}
 	}
 }

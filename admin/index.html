@@ -44,7 +44,17 @@
       <button data-tab="history" aria-pressed="false">History</button>
       <button data-tab="connections" aria-pressed="false">Connections</button>
       <button data-tab="security" aria-pressed="false">Security</button>
+      <button data-tab="requests" aria-pressed="false">Requests</button>
     </nav>
+    <form id="requestFilters" hidden>
+      <span id="requestScope"></span>
+      <input name="ip" aria-label="Source IP" placeholder="Source IP" maxlength="64">
+      <input name="path" aria-label="Path contains" placeholder="Path contains…" maxlength="256">
+      <input name="status" aria-label="HTTP status" placeholder="Status" type="number" min="100" max="599">
+      <label><input id="includeAll" name="all" value="1" type="checkbox"> Include routine traffic</label>
+      <button>Filter</button>
+      <button id="resetRequests" type="button">Clear</button>
+    </form>
     <div id="actionStatus" role="status"></div>
     <div id="records"></div>
     <div class="bar foot"><small id="note"></small><div class="bar" id="pager" hidden>
@@ -53,6 +63,11 @@
   </section>
   <div class="geo"><small>Locations are approximate. Device details come from request headers and can be inaccurate. <a href="https://db-ip.com/" rel="noreferrer">IP Geolocation by DB-IP</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a> · <span id="geoDate"></span></small></div>
 </main>
+<dialog id="requestDialog" class="panel" aria-labelledby="requestTitle">
+  <form method="dialog" class="bar"><h2 id="requestTitle"></h2><button autofocus>Close</button></form>
+  <dl id="requestFields"></dl>
+  <small>Sizes are measured at the game server, before proxy compression. WebSocket event timing starts at the upgrade.</small>
+</dialog>
 <dialog id="closeDialog" class="panel" aria-labelledby="closeTitle">
   <h2 id="closeTitle">Close lobby?</h2>
   <p id="closeDescription"></p>

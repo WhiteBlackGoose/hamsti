@@ -44,32 +44,45 @@ export function live(server,store,origin,security){
   const sockets=new WebSocketServer({noServer:true,maxPayload:512,perMessageDeflate:false})
   server.on('upgrade',(req,socket,head)=>{
     const ip=security.source(req),agent=req.headers['user-agent']?.slice(0,512)
+    const audit=security.audit(req,ip)
     if(!security.allow(ip,'upgrade',240)||(counts.get(ip)||0)>=96||sockets.clients.size>=3000){
+      audit?.(0,'Connection limit')
       security.report('Connection limit',ip,agent)
       socket.destroy()
       return
     }
     if(req.url!=='/live'||!req.headers.origin||
       (origin?req.headers.origin!==origin:req.headers.origin!=='http://'+req.headers.host)){
+      audit?.(0,'Socket origin rejected')
       security.report('Socket origin rejected',ip,agent)
       socket.destroy()
       return
     }
-    sockets.handleUpgrade(req,socket,head,ws=>sockets.emit('connection',ws,ip,agent))
+    const failed=()=>audit?.(0,'Upgrade failed')
+    socket.once('close',failed)
+    sockets.handleUpgrade(req,socket,head,ws=>{
+      socket.off('close',failed)
+      audit?.(101)
+      sockets.emit('connection',ws,ip,agent,audit)
+    })
   })
   const active=new Set()
-  sockets.on('connection',(ws,ip,agent)=>{
+  sockets.on('connection',(ws,ip,agent,audit)=>{
+    function event(kind){
+      audit?.(101,kind)
+      security.report(kind,ip,agent)
+    }
     counts.set(ip,(counts.get(ip)||0)+1)
     function reject(reason,code=1008){
       if(ws.readyState!==WebSocket.OPEN)return
-      security.report(reason,ip,agent)
+      event(reason)
       ws.close(code)
     }
-    const timeout=setTimeout(()=>{security.report('Socket auth timeout',ip,agent);ws.terminate()},6000)
+    const timeout=setTimeout(()=>{event('Socket auth timeout');ws.terminate()},6000)
     let room,member,budget=40,reset=Date.now(),lastEvent=0
     ws.alive=true
     ws.on('pong',()=>ws.alive=true)
-    ws.on('error',()=>{security.report('Socket protocol error',ip,agent);ws.terminate()})
+    ws.on('error',()=>{event('Socket protocol error');ws.terminate()})
     ws.on('close',()=>{
       clearTimeout(timeout)
       if(counts.get(ip)===1)counts.delete(ip)

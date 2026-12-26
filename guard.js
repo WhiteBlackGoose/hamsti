@@ -22,5 +22,6 @@ export function guard(origin,monitor){
     const time=Date.now()
     for(const [key,val] of limits)if(val.until<=time)limits.delete(key)
   }
-  return {source,report,allow,clean}
+  function audit(req,ip,res){return monitor?.requests.begin(req,ip,res)}
+  return {source,report,allow,clean,audit}
 }

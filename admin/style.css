@@ -106,3 +106,26 @@ details+details{border-top:1px solid var(--edge)}
   summary small{order:1}
   .close{margin-left:auto;padding:7px}
 }
+#requestFilters{padding:14px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#requestFilters input:not([type=checkbox]){min-width:0;width:150px;flex:1;cursor:text}
+#requestFilters input[name=status]{max-width:90px}
+#requestFilters label{font-size:13px}
+#requestScope:not(:empty){width:100%;font-weight:600}
+.inspect{color:var(--green);min-width:42px}
+.path{border:none;text-align:left;background:none;padding:0;white-space:normal;overflow-wrap:anywhere;max-width:300px;min-width:160px;color:var(--green);font:600 13px ui-monospace,monospace}
+.path:hover{text-decoration:underline}
+#requestDialog{width:min(720px,94vw);max-height:88dvh;color:var(--ink);padding:0 24px 24px}
+#requestDialog form{position:sticky;top:0;justify-content:space-between;background:#fffefa;padding:16px 0;border-bottom:1px solid var(--edge)}
+#requestDialog::backdrop{background:#27150788}
+#requestFields{display:grid;grid-template-columns:30% minmax(0,1fr);gap:10px;overflow-wrap:anywhere}
+#requestFields dt{color:var(--muted)}
+#requestFields dd{margin:0;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;unicode-bidi:plaintext}
+@media(max-width:540px){
+ nav{flex-wrap:wrap;column-gap:9px;justify-content:start;padding:0 9px}
+ nav button{font-size:clamp(11px,3.2vw,14px)}
+ #requestFilters{padding:12px}
+ #requestFilters input:not([type=checkbox]){flex-basis:42%;font-size:16px}
+ #requestDialog{padding:0 16px 20px}
+ #requestFields{display:block}
+ #requestFields dd{margin:2px 0 12px}
+}

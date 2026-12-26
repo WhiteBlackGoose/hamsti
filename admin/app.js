@@ -105,7 +105,105 @@ el('confirmClose').onclick=async()=>{
   }catch{text('actionStatus','Connection lost. Check the live list before retrying.')}
   refresh()
 }
+let filters=new URLSearchParams(),pages=[0],logRequest=0
+const form=el('requestFilters')
+const exactTime=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})
+const statusLabel=row=>row.status===0?'Dropped':row.status===499?'Aborted':String(row.status)
+function details(row){
+  const dialog=el('requestDialog'),fields=el('requestFields')
+  text('requestTitle',row.method+' · '+statusLabel(row))
+  fields.replaceChildren()
+  function field(key,value){
+    if(value!=null&&value!=='')fields.append(node('dt',key),node('dd',value))
+  }
+  field('Requested path',row.target)
+  field('UTC time',new Date(row.t).toISOString())
+  field('Event',row.kind)
+  field('Source IP',row.source)
+  field('Source port',row.port)
+  field('Location',row.location)
+  field('Reported client',[row.browser,row.device,row.os].filter(Boolean).join(' · '))
+  field('Elapsed',row.elapsed/1000+' ms')
+  if(row.status!==101){
+    field('Request body',fmt(row.received)+' bytes')
+    field('Response body',fmt(row.sent)+' bytes')
+  }
+  const names={'x-hamsti-protocol':'Client protocol','x-hamsti-tls':'TLS','x-hamsti-cipher':'Cipher','backend':'Backend protocol'}
+  for(const [name,value] of Object.entries(row.headers))field(names[name]||name,value)
+  dialog.showModal()
+}
+el('requestDialog').onclick=e=>{if(e.target===el('requestDialog'))el('requestDialog').close()}
+function queryRequests(params){
+  filters=params
+  pages=[0]
+  form.reset()
+  for(const [key,value] of filters)if(form.elements.namedItem(key))form.elements.namedItem(key).value=value
+  el('includeAll').checked=filters.has('all')
+  const minute=filters.get('minute')
+  text('requestScope',minute?[filters.get('kind')||'All requests',stamp(Number(minute)),filters.get('ip')].filter(Boolean).join(' · '):'')
+  if(tab!=='requests')document.querySelector('[data-tab="requests"]').click()
+  else loadRequests(true)
+}
+form.onsubmit=e=>{
+  e.preventDefault()
+  const query=new URLSearchParams(new FormData(form))
+  for(const key of ['minute','kind'])if(filters.has(key))query.set(key,filters.get(key))
+  queryRequests(query)
+}
+el('resetRequests').onclick=()=>queryRequests(new URLSearchParams())
+function countLink(e,security){
+  if(e.source==='Multiple')return fmt(e.count)
+  const button=node('button',fmt(e.count),'inspect')
+  button.title='View requests from this IP during that minute'
+  button.onclick=()=>{
+    const params=new URLSearchParams({ip:e.source,minute:e.t,all:'1'})
+    if(security)params.set('kind',e.kind)
+    queryRequests(params)
+  }
+  return button
+}
+async function loadRequests(reset=false){
+  const id=++logRequest
+  if(reset){
+    el('records').replaceChildren(node('div','Loading requests…','empty'))
+    el('pager').hidden=true
+    text('note','')
+  }
+  const query=new URLSearchParams(filters)
+  if(pages.at(-1))query.set('before',pages.at(-1))
+  try{
+    const response=await fetch('/admin/requests?'+query,{cache:'no-store',signal:AbortSignal.timeout(9000)})
+    if(response.status===401){location.replace('/admin');return}
+    if(!response.ok)throw Error()
+    const {rows,skipped}=await response.json()
+    if(id!==logRequest||tab!=='requests')return
+    const records=el('records')
+    const scroll=records.scrollLeft
+    const list=rows.slice(0,25).map(row=>{
+      const path=node('button',row.target,'path')
+      path.onclick=()=>details(row)
+      const code=node('span',statusLabel(row),row.status>=400||!row.status?'warn':'good')
+      return [pair(exactTime(row.t),row.elapsed/1000+' ms'),pair(row.method,code),pair(path,row.kind),address(row),client(row)]
+    })
+    records.replaceChildren(list.length?table(['Time','Method','Path · select for details','Source','Client'],list):
+      node('div',filters.has('minute')?'No matching details. Older events may predate request logging.':'No matching requests.','empty'))
+    records.scrollLeft=scroll
+    el('pager').hidden=false
+    el('prev').disabled=pages.length===1
+    el('next').disabled=rows.length<=25
+    el('next').dataset.before=rows[24]?.id||''
+    text('page','Page '+pages.length)
+    text('note','100 days · Sensitive query values are masked. Routine checks and admin traffic are hidden by default.'+
+      (skipped?' Details skipped since restart: '+fmt(skipped):''))
+  }catch{
+    if(id===logRequest&&tab==='requests')text('note','Could not load requests. Retrying…')
+  }
+}
 function renderList(){
+  if(tab==='requests'){
+    loadRequests()
+    return
+  }
   const {active,time,past,events,connections,retentionDays}=data
   const records=el('records')
   const scroll=records.scrollLeft
@@ -137,7 +235,7 @@ function renderList(){
     const notes={
       history:'Sessions end when the last player leaves, times out or the owner closes the lobby. Joins include returns.',
       connections:'Game page requests and lobby connections grouped by minute and client. Counts include page reloads.',
-      security:'Grouped by minute and client. Rejections can be benign. Owner actions are excluded from warning totals.'
+      security:'Select a count to inspect paths for that event, IP and minute. Rejections can be benign. Owner actions are excluded from warning totals.'
     }
     text('note',notes[tab]+' Kept for '+retentionDays+' days.')
     el('prev').disabled=!offset
@@ -148,7 +246,7 @@ function renderList(){
       past.slice(0,25).map(r=>[node('code',r.code),stamp(r.start),stamp(r.finish),duration(r.finish-r.start),r.joins,r.peak,r.reason])))
     else list.append(table(['Time','Event','IP / Location','Browser / Device / OS','Count'],rows.slice(0,25).map(e=>[
       stamp(e.t),pair(node('span',e.kind,!security?'':['Admin signed in','Owner closed lobby'].includes(e.kind)?'good':'warn'),e.code),
-      address(e),client(e),fmt(e.count)
+      address(e),client(e),countLink(e,security)
     ])))
   }
   records.replaceChildren(list)
@@ -199,9 +297,17 @@ for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>{
   tab=button.dataset.tab
   text('actionStatus','')
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b===button))
-  if(data)renderList()
+  form.hidden=tab!=='requests'
+  if(tab==='requests')loadRequests(true)
+  else if(data)renderList()
 }
 for(const [id,delta] of [['next',25],['prev',-25]])el(id).onclick=()=>{
+  if(tab==='requests'){
+    if(delta>0)pages.push(el('next').dataset.before)
+    else pages.pop()
+    loadRequests(true)
+    return
+  }
   offsets[tab]+=delta
   el(id).disabled=true
   refresh()
