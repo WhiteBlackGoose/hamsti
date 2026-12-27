@@ -97,7 +97,7 @@ details+details{border-top:1px solid var(--edge)}
 #closeDialog .bar{justify-content:flex-end;margin-top:24px}
 #closeDialog::backdrop{background:#27150788}
 .lists{margin-bottom:14px}
-.geo{margin-bottom:40px}
+.geo{margin-bottom:6px}
 .geo a{color:var(--green)}
 @media(max-width:540px){
   nav{padding:0 12px;gap:0;justify-content:space-between}
@@ -208,3 +208,31 @@ html:has(#mapPreview[open]){overflow:hidden}
 @media(max-width:480px){
   #mapPreview #mapTitle span{display:none}
 }
+
+#networkType{font-size:12px;padding:6px}
+#securityMap .ipLink,#securityMap .networkSources,.networkSources,.ipLink{background:none;border:none;padding:0;text-align:left;color:var(--green);font-size:12px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.ipLink:hover,.networkSources:hover{text-decoration:underline}
+#networkStatus{margin:0 0 30px}
+#networkDialog{width:min(510px,94vw);max-height:85dvh;color:inherit;padding:0 20px 20px}
+#networkDialog .bar{position:sticky;top:0;background:#fffefa;padding:16px 0;justify-content:space-between}
+#networkDialog h2{overflow-wrap:anywhere}
+#networkDialog::backdrop{background:#27150788}
+#networkDialog a{color:var(--green)}
+#networkBody strong,#networkBody small{display:block}
+#networkBody p{margin:0 0 9px}
+#networkBody .feed{border-top:1px solid var(--edge);margin-top:11px;padding-top:10px}
+.feed .badge{float:right}
+.networkInfo{display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:266px;white-space:normal;overflow-wrap:anywhere}
+.networkInfo:empty{display:none}
+.networkInfo small{width:100%;font-size:12px}
+.networkTag{border-radius:5px;font:600 11px/1.5 system-ui;color:#42437d;background:#eeedfb;padding:1px 6px}
+.networkTag[data-type=Hosting]{color:#475765;background:#e8eff3}
+.networkTag[data-type=Bot],.networkTag[data-type=Fetcher]{color:#166553;background:#e1f3ea}
+.networkTag[data-type=Scanner],.networkTag[data-type=Reported]{color:#894207;background:#ffedcc}
+.pin[data-symbol]::after{content:attr(data-symbol);position:absolute;top:-6px;right:-5px;color:white;background:#2c3950;border-radius:50%;border:1px solid white;font:700 9px/13px system-ui;width:13px;text-align:center}
+@media(max-width:800px){#networkType{order:1}}
+#networkKey:not(:empty){display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#securityMap #networkKey button{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 7px 3px 4px;color:#364354}
+#networkKey b{font:700 10px/16px system-ui;color:white;background:#2c3950;border-radius:50%;width:16px}
+#networkKey button[aria-pressed=true]{background:#d9f3ea;border-color:var(--green)}
+@media(max-height:540px){#mapPreview #networkKey{display:none}}

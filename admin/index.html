@@ -69,6 +69,14 @@
             <option value="both">Both</option><option value="good">Only good</option><option value="bad">Only bad</option>
           </select>
         </div>
+        <select id="networkType" aria-label="Filter map by network" title="Filter the map and its IP list">
+          <option value="">All networks</option>
+          <option value="Tor">Tor exits</option><option value="VPN">Possible VPNs</option>
+          <option value="Relay">Private relays</option><option value="Proxy">Proxies</option>
+          <option value="Bot">Bots</option><option value="Fetcher">AI fetchers</option>
+          <option value="Scanner">Scanners</option><option value="Hosting">Hosting</option>
+          <option value="Reported">Reported IPs</option><option value="none">No list match</option>
+        </select>
         <small id="mapTotals" role="status">Loading sources…</small>
         <label id="ipFilter" title="Hide traffic from your current IP in Security, Connections and Requests. Logs are still recorded.">
           <input type="checkbox" id="excludeMe" autocomplete="off"> Exclude my IP
@@ -95,10 +103,11 @@
           <div id="sourceList"></div>
         </div>
       </div>
+      <div id="networkKey" aria-label="Network types on this map"></div>
       <div class="bar mapLegend">
         <small id="mapHint">Numbers show events. Select a marker to see its IPs. Zoom to separate nearby locations.</small>
         <small id="requestLegend" hidden><b class="good">Good</b> · <b class="mixed">Mixed</b> · <b class="warn">Bad</b> includes HTTP errors, dropped requests and rejected socket actions.</small>
-        <small>Approximate locations · <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a> · <a href="https://db-ip.com/" rel="noreferrer">DB-IP</a></small>
+        <small><button class="networkSources">IP data sources</button> · <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a> · <a href="https://db-ip.com/" rel="noreferrer">DB-IP</a></small>
       </div>
     </section>
     <dialog id="mapPreview" aria-labelledby="mapTitle"></dialog>
@@ -109,7 +118,14 @@
     </div></div>
   </section>
   <div class="geo"><small>Locations are approximate. Device details come from request headers and can be inaccurate. <a href="https://db-ip.com/" rel="noreferrer">IP Geolocation by DB-IP</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a> · <span id="geoDate"></span></small></div>
+  <button class="networkSources" id="networkStatus">IP data sources</button>
 </main>
+<dialog id="networkDialog" class="panel" aria-labelledby="networkTitle">
+  <form method="dialog" class="bar"><h2 id="networkTitle"></h2><button autofocus>Close</button></form>
+  <div id="networkBody"></div>
+  <p>These are current network matches applied to retained traffic. Shared addresses can change hands. A match alone does not establish identity or intent.</p>
+  <small>ASN data from <a href="https://db-ip.com/db/download/ip-to-asn-lite" rel="noreferrer">DB-IP</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>. Hosting and VPN lists from <a href="https://github.com/X4BNet/lists_vpn" rel="noreferrer">X4B</a> using <a href="https://www.iplocate.io/" rel="noreferrer">IPLocate</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noreferrer">CC BY-SA 4.0</a>.</small>
+</dialog>
 <dialog id="requestDialog" class="panel" aria-labelledby="requestTitle">
   <form method="dialog" class="bar"><h2 id="requestTitle"></h2><button autofocus>Close</button></form>
   <dl id="requestFields"></dl>

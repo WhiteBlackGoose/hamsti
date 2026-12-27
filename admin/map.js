@@ -5,6 +5,8 @@ const trafficMap=(()=>{
   const markers=el('markers'),list=el('sourceList')
   const preview=el('mapPreview'),expand=el('expandMap'),panel=el('securityMap')
   const toggle=el('toggleSources'),sidebar=el('mapSources')
+  const networkType=el('networkType')
+  const symbols={Tor:'T',Bot:'B',Fetcher:'F',Scanner:'S',Reported:'!',Relay:'R',VPN:'V',Proxy:'P',Hosting:'H'}
   const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
   const total=rows=>rows.reduce((n,r)=>n+r.count,0)
   const failures=rows=>rows.reduce((n,r)=>n+r.bad,0)
@@ -12,7 +14,7 @@ const trafficMap=(()=>{
   const amount=(n,unit)=>fmt(n)+' '+unit+(n===1?'':'s')
   const located=r=>r.lat!=null&&r.lon!=null
   const compact=new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1})
-  let countries,loading=false,sources=[],selection=null,signature,limit=25,requestsMode
+  let countries,loading=false,allSources=[],sources=[],selection=null,signature,limit=25,requestsMode
   let width,height,scale,cx=0,cy=-5,zoom=1,frame,drag
   const px=x=>(x-cx)*scale+width/2
   const py=y=>(y-cy)*scale+height/2
@@ -45,7 +47,8 @@ const trafficMap=(()=>{
     if(requestsMode!==requests){
       requestsMode=requests
       signature=undefined
-      sources=[]
+      sources=allSources=[]
+      networkType.value=''
       cx=0;cy=-5;zoom=1
       el('mapTitle').replaceChildren(requests?'Requests':'Security',node('span',requests?' by IP':' events by IP'))
       el('requestOptions').hidden=el('requestLegend').hidden=!requests
@@ -68,9 +71,18 @@ const trafficMap=(()=>{
     }finally{loading=false}
   }
 
-  function update(rows){
+  networkType.onchange=()=>{
+    selection=null
+    limit=25
+    list.scrollTop=0
+    update(allSources)
+  }
+  function update(input){
+    allSources=input
+    const type=networkType.value
+    const rows=!type?input:input.filter(r=>r.network&&(type==='none'?!r.network.matches.length:r.network.matches.some(m=>m.type===type)))
     const period=el('range').selectedOptions[0]
-    const key=JSON.stringify([period.value,filters.get('minute'),rows])
+    const key=JSON.stringify([type,period.value,filters.get('minute'),rows])
     const unknown=total(rows.filter(r=>!located(r)))
     const count=rows.filter(r=>r.source!=='Multiple').length
     const summary=[]
@@ -86,6 +98,21 @@ const trafficMap=(()=>{
     if(key===signature)return
     signature=key
     sources=rows
+    const keyArea=el('networkKey')
+    keyArea.replaceChildren()
+    for(const [name,symbol] of Object.entries(symbols)){
+      const n=input.filter(r=>r.network?.matches.some(m=>m.type===name)).length
+      if(!n)continue
+      const button=node('button',node('b',symbol))
+      button.append(name+' · '+fmt(n))
+      button.title=amount(n,'IP')+' in matching ranges. Filter map only.'
+      button.setAttribute('aria-pressed',String(type===name))
+      button.onclick=()=>{
+        networkType.value=type===name?'':name
+        networkType.onchange()
+      }
+      keyArea.append(button)
+    }
     el('unmapped').hidden=!unknown
     text('unmapped',fmt(unknown)+' unmapped')
     if(selection&&!rows.some(matches))selection=null
@@ -112,14 +139,14 @@ const trafficMap=(()=>{
     if(!rows.length)list.append(node('div',requestsMode?'No matching requests.':'No security events in this period.','empty'))
     for(const row of rows.slice(0,limit)){
       const item=node('article'),head=node('div',undefined,'bar')
-      head.append(node('code',row.source==='Multiple'?'Overflow':row.source),node('span',fmt(row.count),'badge'))
+      head.append(ipButton(row),node('span',fmt(row.count),'badge'))
       const kinds=node('div',undefined,'kinds')
       if(requestsMode){
         head.lastChild.classList.add(tone(row.count,row.bad))
         kinds.append(node('span',fmt(row.count-row.bad)+' good','good'),' · ',node('span',fmt(row.bad)+' bad','warn'))
       }else kinds.textContent=row.kinds.map(k=>k.kind+' × '+fmt(k.count)).join(' · ')
       const times=stamp(row.first)+(row.last!==row.first?' – '+stamp(row.last):'')
-      item.append(head,node('small',row.location||'No individual IP recorded'),kinds,node('small',times))
+      item.append(head,node('small',row.location||'No individual IP recorded'),networkInfo(row),kinds,node('small',times))
       const actions=node('div',undefined,'bar')
       if(located(row)){
         const locate=node('button','Locate')
@@ -216,7 +243,11 @@ const trafficMap=(()=>{
         button.classList.add(tone(count,bad))
         summary.push(fmt(count-bad)+' good',fmt(bad)+' bad')
       }
-      button.title=[...summary,...new Set(rows.slice(0,3).map(r=>r.location))].join(' · ')
+      const types=new Set(rows.flatMap(r=>r.network?.matches.map(m=>m.type)??[]))
+      const type=networkType.value||Object.keys(symbols).find(t=>types.has(t))
+      if(symbols[type])button.dataset.symbol=symbols[type]
+      const labels=new Set(rows.flatMap(networkLabels))
+      button.title=[...summary,...labels,...new Set(rows.slice(0,3).map(r=>r.location)),networkName(rows[0])].filter(Boolean).join(' · ')
       button.setAttribute('aria-label',button.title)
       button.setAttribute('aria-pressed',String(!!selection&&rows.some(matches)))
       button.onclick=()=>{
@@ -355,5 +386,5 @@ const trafficMap=(()=>{
     e.preventDefault()
   }
   new ResizeObserver(redraw).observe(world)
-  return {load,update,clearSelection:()=>select(null)}
+  return {load,update,clearSelection:()=>{networkType.value='';select(null)}}
 })()

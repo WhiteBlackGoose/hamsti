@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Hamsti's local IP network lists
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hamsti
+ExecStart=/usr/bin/docker compose run --rm --no-deps -T game node admin/update-networks.js
+TimeoutStartSec=30min

@@ -46,6 +46,27 @@ History, Connections, Security and Requests retain details for 100 days. Connect
 
 For local IP lookups, run `./deploy/update-geo.sh` from the repository on the Compose host with the game running. Run it again to refresh the [DB-IP City Lite database](https://db-ip.com/db/download/ip-to-city-lite). The script checks the decompressed file against the publisher’s checksum before replacing `/state/city.mmdb`. The app checks for changes every minute when the dashboard is open. No player addresses are sent to the data provider. If no database is installed, locations appear as unknown.
 
+### Network details
+
+Select an IP on the owner dashboard to see its network operator, autonomous system number (ASN), matching lists and fetch dates. Select **IP data sources** to check all providers. The quick filters below each map count distinct IPs per category and narrow the map and its source list. Categories can overlap. Marker letters show one category, and the details show all matches. Good and bad still describe request outcomes. Traffic is never blocked based on a network label.
+
+The updater downloads public datasets to the private Compose volume. It never submits visitor IPs. The server applies current ranges to historical records, so reassigned addresses and shared networks can give misleading matches. A missing label means no match in the active feeds. Browser and scanner names in the client column come from untrusted headers.
+
+The [DB-IP ASN Lite](https://db-ip.com/db/download/ip-to-asn-lite) database is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [X4B lists](https://github.com/X4BNet/lists_vpn) include [IPLocate](https://www.iplocate.io/) data under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The updater consolidates adjacent and overlapping ranges separately for each source. A [Blocklist.de](https://www.blocklist.de/en/export.html) match means the IP appeared on its recent reports list. The [Tor exit list](https://check.torproject.org/torbulkexitlist) identifies possible Tor egress. See `admin/networks.js` for crawler, scanner, relay and hosting feeds.
+
+Run from `/opt/hamsti` on the Compose host to refresh manually or install the six-hour schedule.
+
+```sh
+docker compose run --rm --no-deps -T game node admin/update-networks.js
+install -m 0644 deploy/hamsti-networks.{timer,service} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now hamsti-networks.timer
+```
+
+The updater validates downloads and keeps the previous copy of a failed feed. Tor and recent reports expire after 24 hours, other lists after seven days. The admin server picks up changes within a minute. Check the last run with `journalctl -u hamsti-networks.service`.
+
+### Owner credentials
+
 The Compose service reads a salted scrypt verifier from `/state/admin.json`. Without it the dashboard is disabled. SQLite data and login sessions live in the same private Docker volume. Use Node 24 for the dashboard. Always use an HTTPS proxy that overwrites X-Real-IP, and keep the backend on loopback. Back up the volume privately.
 
 To provision a new password or rotate an existing one, run the following from the project directory on a trusted machine. The first file is the password. Keep it private. Only the second file goes to the server.

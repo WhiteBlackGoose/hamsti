@@ -82,7 +82,54 @@ function pair(top,bottom){
   cell.append(top,node('small',bottom))
   return cell
 }
-const address=p=>pair(node('code',p.source||'—'),p.location||'Unknown')
+const networkName=p=>[p.network?.asn?'AS'+p.network.asn:'',p.network?.org].filter(Boolean).join(' · ')
+const networkLabels=p=>(p.network?.matches??[]).map(m=>m.label)
+function ipButton(p){
+  if(!p.network)return node('code',p.source==='Multiple'?'Overflow':p.source||'—')
+  const link=node('button',node('code',p.source),'ipLink')
+  link.title='View IP network and list matches'
+  link.onclick=()=>openNetwork(p)
+  return link
+}
+function networkInfo(p){
+  const info=node('div',undefined,'networkInfo')
+  if(networkName(p))info.append(node('small',networkName(p)))
+  for(const {label,type} of p.network?.matches??[]){
+    const tag=node('span',label,'networkTag')
+    tag.dataset.type=type
+    info.append(tag)
+  }
+  return info
+}
+function address(p){
+  const cell=pair(ipButton(p),p.location||'Unknown')
+  cell.append(networkInfo(p))
+  return cell
+}
+function openNetwork(row){
+  const dialog=el('networkDialog'),body=el('networkBody')
+  const {lists,asnDate}=data.networks
+  text('networkTitle',row?.source||'IP data sources')
+  body.replaceChildren()
+  if(row){
+    body.append(node('p',row.location||'Location unknown'),node('strong',networkName(row)||'Network owner unavailable'))
+    if(!row.network.matches.length)body.append(node('p','No match in the active lists.'))
+  }
+  body.append(node('small',asnDate?'ASN database · '+asnDate:'ASN database unavailable'))
+  for(const feed of lists){
+    if(row&&!row.network.matches.some(m=>m.id===feed.id))continue
+    const line=node('div',undefined,'feed')
+    const link=node('a',feed.label)
+    link.href=feed.url
+    link.rel='noreferrer'
+    link.target='_blank'
+    const refreshed=feed.updated?'Fetched '+stamp(feed.updated)+' · '+fmt(feed.count)+' entries':'No download'
+    line.append(link,node('span',feed.enabled?feed.type:'Inactive','badge'),node('small',refreshed))
+    body.append(line)
+  }
+  dialog.showModal()
+}
+for(const button of document.querySelectorAll('.networkSources'))button.onclick=()=>openNetwork()
 const client=p=>pair(p.browser||'Unknown',[p.device,p.os].filter(Boolean).join(' · ')||'—')
 const dialog=el('closeDialog')
 let closing
@@ -136,6 +183,9 @@ function details(row){
   field('Source IP',row.source)
   field('Source port',row.port)
   field('Location',row.location)
+  field('Network',networkName(row))
+  field('Current IP matches',networkLabels(row).join(' · ')||'No list match')
+  if(row.device==='Bot'||row.device==='Scanner')field('Reported by client',row.browser+' · unverified header')
   field('Reported client',[row.browser,row.device,row.os].filter(Boolean).join(' · '))
   field('Elapsed',row.elapsed/1000+' ms')
   if(row.status!==101){
@@ -292,6 +342,8 @@ function render(){
   const sum=key=>series.reduce((n,row)=>n+row[key],0)
   const players=active.flatMap(room=>room.players)
   text('geoDate',data.geoDate?'Database '+data.geoDate:'Database unavailable')
+  const feeds=data.networks.lists
+  text('networkStatus','IP data sources · '+feeds.filter(f=>f.enabled).length+' of '+feeds.length+' lists active')
   text('rooms',fmt(active.length))
   text('roomNote',fmt(sum('visits'))+' sessions in period')
   text('players',fmt(players.length))

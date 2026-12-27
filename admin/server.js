@@ -3,6 +3,7 @@ import {dirname,join} from 'node:path'
 import {randomBytes,createHash} from 'node:crypto'
 import {verify} from './password.js'
 import {locations} from './client.js'
+import {networkLookup} from './networks.js'
 import {monitor} from './monitor.js'
 
 const cookie='__Host-hamsti_owner'
@@ -14,6 +15,7 @@ export function dashboard(config,origin,readBody){
   if(!/^[a-f0-9]{64}$/.test(verifier.digest)||!/^[a-f0-9]{48}$/.test(verifier.salt))throw Error('Invalid admin verifier')
   const stats=monitor(join(dirname(config),'dashboard.sqlite'))
   const enrich=locations(join(dirname(config),'city.mmdb'))
+  const networks=networkLookup(dirname(config))
   const db=stats.db
   db.prepare('DELETE FROM sessions WHERE generation<>?').run(verifier.salt)
   const files=new Map(['login.html','index.html','style.css','app.js','map.js','world.json'].map(name=>[name,readFileSync(new URL(name,import.meta.url))]))
@@ -103,14 +105,17 @@ export function dashboard(config,origin,readBody){
       const log=stats.requests.list(params,exclude)
       enrich(log.rows)
       if(log.sources)enrich(log.sources,true)
+      networks([...log.rows,...(log.sources??[])])
       return send(200,JSON.stringify(log),'application/json')
     }
     const offset=name=>Math.max(0,Math.min(50000000,parseInt(params.get(name),10)||0))
     const days=Number(params.get('days'))
     const active=store.overview()
     const data=stats.report([1,7,30,90,365].includes(days)?days:1,offset('history'),offset('security'),offset('connections'),exclude)
-    data.geoDate=enrich([...data.connections,...data.events,...active.flatMap(room=>room.players)])
+    const rows=[...data.connections,...data.events,...active.flatMap(room=>room.players)]
+    data.geoDate=enrich(rows)
     if(params.get('map')==='1')data.sources=stats.securityMap(data.start,data.geoDate,enrich).filter(row=>row.source!==exclude)
+    data.networks=networks([...rows,...(data.sources??[])])
     return send(200,JSON.stringify({...data,active}),'application/json')
   }
   return {route,monitor:stats}
