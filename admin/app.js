@@ -107,6 +107,15 @@ el('confirmClose').onclick=async()=>{
 }
 let filters=new URLSearchParams(),pages=[0],logRequest=0
 const form=el('requestFilters')
+const excludeMe=el('excludeMe')
+const preference='hamsti.admin.excludeMe'
+try{excludeMe.checked=localStorage.getItem(preference)==='1'}catch{}
+excludeMe.onchange=()=>{
+  try{localStorage.setItem(preference,excludeMe.checked?'1':'0')}catch{}
+  offsets.security=offsets.connections=0
+  pages=[0]
+  refresh()
+}
 const exactTime=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})
 const statusLabel=row=>row.status===0?'Dropped':row.status===499?'Aborted':String(row.status)
 function details(row){
@@ -170,6 +179,7 @@ async function loadRequests(reset=false){
     text('note','')
   }
   const query=new URLSearchParams(filters)
+  if(excludeMe.checked)query.set('excludeMe','1')
   if(pages.at(-1))query.set('before',pages.at(-1))
   try{
     const response=await fetch('/admin/requests?'+query,{cache:'no-store',signal:AbortSignal.timeout(9000)})
@@ -269,6 +279,8 @@ function render(){
   text('joins',fmt(sum('joins')))
   text('joinNote','In selected period')
   text('warnings',fmt(sum('warnings')))
+  text('warningNote',data.excludingMe?
+    'Excluding my IP'+(time-start>data.retentionDays*day?' · Last '+data.retentionDays+' days':''):'In selected period')
   el('warnings').className=sum('warnings')?'warn':''
   text('total','Since '+new Date(data.since).toLocaleDateString()+' · '+fmt(total.visits)+' sessions · '+fmt(total.joins)+' joins · '+fmt(total.peak)+' peak players')
   text('period',(span===day?'Daily':'Hourly')+' · UTC · Current interval in progress')
@@ -280,6 +292,7 @@ async function refresh(){
   const id=++request
   try{
     const query=new URLSearchParams({days:el('range').value,...offsets})
+    if(excludeMe.checked)query.set('excludeMe','1')
     if(tab==='security')query.set('map','1')
     const response=await fetch('/admin/data?'+query,{cache:'no-store',signal:AbortSignal.timeout(9000)})
     if(response.status===401){location.replace('/admin');return}
@@ -287,6 +300,7 @@ async function refresh(){
     const result=await response.json()
     if(id!==request)return
     data=result
+    data.excludingMe=query.has('excludeMe')
     render()
     text('status','Live · '+new Date(data.time).toLocaleTimeString())
     el('status').className='ok'
@@ -301,7 +315,10 @@ for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>{
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b===button))
   form.hidden=tab!=='requests'
   el('securityMap').hidden=tab!=='security'
+  el('ipFilter').hidden=tab==='live'||tab==='history'
+  if(tab==='connections'||tab==='requests')form.before(el('ipFilter'))
   if(tab==='security'){
+    el('unmapped').before(el('ipFilter'))
     securityMap.load()
     refresh()
   }

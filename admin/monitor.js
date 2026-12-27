@@ -41,18 +41,20 @@ export function monitor(path,now=Date.now){
   const end=db.prepare('UPDATE visits SET finish=max(start,?),reason=? WHERE id=? AND finish IS NULL')
   const log=db.prepare(`INSERT INTO traffic VALUES(?,?,?,?,?,?,?)
     ON CONFLICT DO UPDATE SET count=count+excluded.count`)
-  const recent=db.prepare(`SELECT t,kind,source,client,code,count FROM traffic WHERE stream=?
+  const recent=db.prepare(`SELECT t,kind,source,client,code,count FROM traffic WHERE stream=? AND source IS NOT ?
     ORDER BY t DESC,kind DESC,source DESC,client DESC,code DESC LIMIT 26 OFFSET ?`)
-  const rows=(stream,offset)=>recent.all(stream,offset).map(({client,...row})=>({...row,...JSON.parse(client)}))
+  const rows=(stream,offset,exclude)=>recent.all(stream,exclude,offset).map(({client,...row})=>({...row,...JSON.parse(client)}))
   const rollup=db.prepare(`INSERT INTO hours VALUES(?,?,?,?,?,?)
     ON CONFLICT(t) DO UPDATE SET visits=visits+excluded.visits,joins=joins+excluded.joins,
     players=max(players,excluded.players),rooms=max(rooms,excluded.rooms),warnings=warnings+excluded.warnings`)
   const pending=new Map()
-  const grouped=db.prepare(`SELECT source,kind,sum(count) count,min(t) first,max(t) last
-    FROM traffic WHERE stream='security' AND t>=? AND kind NOT IN (?,?)
+  const warnings="FROM traffic WHERE stream='security' AND t>=? AND kind NOT IN (?,?)"
+  const grouped=db.prepare(`SELECT source,kind,sum(count) count,min(t) first,max(t) last ${warnings}
     GROUP BY source,kind ORDER BY count DESC`)
+  const filtered=db.prepare(`SELECT t-(t % ?) AS time, sum(count) AS count ${warnings}
+    AND source<>? GROUP BY time`)
   // The caller has just flushed the same snapshot used for the trend chart.
-  let cached
+  let cached,trend
   function securityMap(start,geoDate,enrich){
     if(cached?.start===start&&cached.geoDate===geoDate)return cached.sources
     const ips=new Map()
@@ -144,7 +146,7 @@ export function monitor(path,now=Date.now){
         for(const row of pending.values()){
           log.run(row.stream,row.t,row.kind,row.source,row.client,row.code,row.count)
           if(row.stream==='security'&&!ownerActions.includes(row.kind)){
-            cached=undefined
+            cached=trend=undefined
             sample(row.t,0,0,row.count)
           }
         }
@@ -162,20 +164,30 @@ export function monitor(path,now=Date.now){
       db.prepare('DELETE FROM visits WHERE finish<?').run(t-retentionDays*day)
       const expire=db.prepare('DELETE FROM traffic WHERE stream=? AND t<?')
       for(const stream of Object.keys(groups))expire.run(stream,t-retentionDays*day)
-      cached=undefined
+      cached=trend=undefined
       lastClean=t
     }
   }
-  function report(days=1,history=0,security=0,connections=0){
+  function report(days=1,history=0,security=0,connections=0,exclude=null){
     flush()
     const time=now(),span=days===1?hour:day
     const start=bucket(time,span)-(days===1?23:days-1)*span
     const series=db.prepare(`SELECT t- (t % ?) AS time, sum(visits) visits, sum(joins) joins,
       max(players) players, max(rooms) rooms, sum(warnings) warnings
       FROM hours WHERE t>=? GROUP BY time ORDER BY time`).all(span,start)
+    if(exclude){
+      // Older hourly totals no longer have IPs. Leave those chart bins unavailable.
+      if(trend?.start!==start||trend.span!==span||trend.exclude!==exclude){
+        const counts=new Map()
+        for(const row of filtered.iterate(span,start,...ownerActions,exclude))counts.set(row.time,row.count)
+        trend={start,span,exclude,counts}
+      }
+      const cutoff=bucket(lastClean-retentionDays*day,span)
+      for(const row of series)row.warnings=row.time<cutoff?null:trend.counts.get(row.time)??0
+    }
     const past=db.prepare('SELECT code,start,finish,joins,peak,reason FROM visits WHERE finish IS NOT NULL ORDER BY finish DESC,id DESC LIMIT 26 OFFSET ?').all(history)
     return {time,span,start,series,past,retentionDays,
-      events:rows('security',security),connections:rows('connections',connections),
+      events:rows('security',security,exclude),connections:rows('connections',connections,exclude),
       since:db.prepare('SELECT min(t) AS t FROM hours').get().t,
       total:db.prepare('SELECT sum(visits) visits,sum(joins) joins,max(players) peak FROM hours').get()}
   }

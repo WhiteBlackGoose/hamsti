@@ -131,6 +131,9 @@ details+details{border-top:1px solid var(--edge)}
 }
 
 #securityMap{padding:18px 22px 14px;border-bottom:1px solid var(--edge)}
+#ipFilter{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap;min-height:30px}
+#excludeMe{margin:0;width:16px;height:16px;accent-color:var(--green)}
+.lists>#ipFilter{margin:10px 20px 4px}
 .mapHeading,.mapLegend{flex-wrap:wrap;gap:6px 15px}
 .mapHeading{margin-bottom:13px;min-height:30px}
 #securityMap button:not(.pin){font-size:12px;padding:5px 10px;color:var(--green)}
@@ -170,7 +173,7 @@ details+details{border-top:1px solid var(--edge)}
   .mapFrame{min-height:235px;aspect-ratio:1.75}
   .sources{height:auto;min-height:0;max-height:300px;border:0}
   .mapHeading{gap:5px 10px}
-  .mapHeading small,#securityMap #unmapped{order:1}
+  .mapHeading small,#securityMap #unmapped,.mapHeading #ipFilter{order:1}
   .mapControls{display:flex;bottom:6px;left:6px}
 }
 html:has(#mapPreview[open]){overflow:hidden}

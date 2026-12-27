@@ -98,17 +98,18 @@ export function dashboard(config,origin,readBody){
     if(path!=='/admin/data'&&path!=='/admin/requests')return send(404,'Not found')
     if(!security.allow(ip,'dashboard',120))return block()
     const params=new URLSearchParams(req.url.split('?')[1])
+    const exclude=params.get('excludeMe')==='1'?ip:null
     if(path==='/admin/requests'){
-      const log=stats.requests.list(params)
+      const log=stats.requests.list(params,exclude)
       enrich(log.rows)
       return send(200,JSON.stringify(log),'application/json')
     }
     const offset=name=>Math.max(0,Math.min(50000000,parseInt(params.get(name),10)||0))
     const days=Number(params.get('days'))
     const active=store.overview()
-    const data=stats.report([1,7,30,90,365].includes(days)?days:1,offset('history'),offset('security'),offset('connections'))
+    const data=stats.report([1,7,30,90,365].includes(days)?days:1,offset('history'),offset('security'),offset('connections'),exclude)
     data.geoDate=enrich([...data.connections,...data.events,...active.flatMap(room=>room.players)])
-    if(params.get('map')==='1')data.sources=stats.securityMap(data.start,data.geoDate,enrich)
+    if(params.get('map')==='1')data.sources=stats.securityMap(data.start,data.geoDate,enrich).filter(row=>row.source!==exclude)
     return send(200,JSON.stringify({...data,active}),'application/json')
   }
   return {route,monitor:stats}

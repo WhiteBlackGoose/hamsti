@@ -74,11 +74,18 @@ test('security map rolls up all matching minutes by IP and follows the chart per
   ]})
   assert.equal(rows[1].source,other)
   assert.equal(rows[1].count,1)
+  const excluding=source=>stats.report(1,0,0,0,source)
+  assert.deepEqual(excluding(ip).events.map(row=>row.source),[other])
+  assert.equal(excluding(ip).series.reduce((n,r)=>n+r.warnings,0),1)
+  assert.equal(excluding(other).series.reduce((n,r)=>n+r.warnings,0),61)
   stats.event('Unknown path',ip)
+  assert.equal(excluding(other).series.reduce((n,r)=>n+r.warnings,0),62)
   assert.equal(map(1)[0].count,62)
   assert.equal(map(7)[0].count,63)
   time+=101*86400000
   assert.deepEqual(map(365),[])
+  assert.equal(stats.report(365,0,0,0,ip).series[0].warnings,null)
+  assert.equal(stats.report(365).series[0].warnings,1)
 })
 
 test('dashboard requires authentication, persists through restarts and revokes on logout',async t=>{
@@ -136,6 +143,25 @@ test('dashboard requires authentication, persists through restarts and revokes o
   assert.equal(sources[0].count,3)
   assert.equal(sources[0].location,'Unknown')
   assert.ok(!('lat' in sources[0]))
+  const filtered=async (path,ip)=>(
+    await fetch(url+path,{headers:{cookie,'x-real-ip':ip}})
+  ).json()
+  const own=sources[0].source,visitor='192.0.2.10'
+  const endpoint='/data?map=1&excludeMe=1'
+  const hidden=await filtered(endpoint,own)
+  assert.deepEqual(hidden.sources,[])
+  assert.deepEqual(hidden.events,[])
+  assert.equal(hidden.series.at(-1).warnings,0)
+  assert.equal(hidden.connections.length,2)
+  const different=await filtered(endpoint,visitor)
+  assert.deepEqual(different.sources,sources)
+  assert.equal(different.series.at(-1).warnings,3)
+  assert.deepEqual(different.connections,[])
+  assert.equal(different.active[0].players[0].name,'Plum')
+  const logs='/requests?all=1&ip='+visitor
+  assert.deepEqual((await filtered(logs+'&excludeMe=1',visitor)).rows,[])
+  assert.ok((await filtered(logs,visitor)).rows.length>0)
+  assert.deepEqual((await filtered('/data?map=1',own)).sources,sources)
   for(const secret of [password,cookie,seat.token,verifier.digest])assert.ok(!JSON.stringify(data).includes(secret))
   const [room]=data.active
   const [player]=room.players

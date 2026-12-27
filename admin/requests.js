@@ -124,13 +124,14 @@ export function requestLog(path,now,retentionDays){
       skipped+=pending.length
     }finally{pending.length=bytes=0}
   }
-  function list(params){
+  function list(params,exclude=null){
     flush()
     const terms=[],bindings=[]
     function where(sql,...args){terms.push(sql);bindings.push(...args)}
     const ip=params.get('ip'),status=Number(params.get('status')),minute=Number(params.get('minute'))
     const before=Number(params.get('before')),route=params.get('path'),kind=params.get('kind')
     if(ip)where('source=?',ip)
+    if(exclude)where('source<>?',exclude)
     if(status)where('status=?',status)
     if(minute)where('t>=? AND t<?',minute,minute+60000)
     if(kind)where('kind=?',kind)

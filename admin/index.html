@@ -22,7 +22,7 @@
     <article class="panel"><h2>Active lobbies</h2><strong id="rooms">—</strong><small id="roomNote"></small></article>
     <article class="panel"><h2>Players now</h2><strong id="players">—</strong><small id="playerNote"></small></article>
     <article class="panel"><h2>Player joins</h2><strong id="joins">—</strong><small id="joinNote"></small></article>
-    <article class="panel"><h2>Security events</h2><strong id="warnings">—</strong><small>In selected period</small></article>
+    <article class="panel"><h2>Security events</h2><strong id="warnings">—</strong><small id="warningNote">In selected period</small></article>
   </div>
   <div class="charts">
     <article class="panel">
@@ -51,6 +51,9 @@
       <div class="bar mapHeading">
         <h2 id="mapTitle">Security<span> events by IP</span></h2>
         <small id="mapTotals" role="status">Loading sources…</small>
+        <label id="ipFilter" title="Hide traffic from your current IP in Security, Connections and Requests. Logs are still recorded.">
+          <input type="checkbox" id="excludeMe" autocomplete="off"> Exclude my IP
+        </label>
         <button id="unmapped" hidden></button>
         <button id="toggleSources" aria-controls="mapSources" aria-expanded="true" hidden>Hide IPs</button>
         <button id="expandMap" aria-haspopup="dialog" aria-controls="mapPreview">Expand map</button>
