@@ -200,6 +200,7 @@ async function loadRequests(reset=false){
   }
 }
 function renderList(){
+  if(tab==='security'&&data.sources)securityMap.update(data.sources)
   if(tab==='requests'){
     loadRequests()
     return
@@ -279,6 +280,7 @@ async function refresh(){
   const id=++request
   try{
     const query=new URLSearchParams({days:el('range').value,...offsets})
+    if(tab==='security')query.set('map','1')
     const response=await fetch('/admin/data?'+query,{cache:'no-store',signal:AbortSignal.timeout(9000)})
     if(response.status===401){location.replace('/admin');return}
     if(!response.ok)throw Error()
@@ -298,6 +300,11 @@ for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>{
   text('actionStatus','')
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b===button))
   form.hidden=tab!=='requests'
+  el('securityMap').hidden=tab!=='security'
+  if(tab==='security'){
+    securityMap.load()
+    refresh()
+  }
   if(tab==='requests')loadRequests(true)
   else if(data)renderList()
 }

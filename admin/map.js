@@ -1,0 +1,252 @@
+// Country outlines are local Natural Earth vectors. Source coordinates come
+// exclusively from the authenticated dashboard response.
+const securityMap=(()=>{
+  const world=el('world'),canvas=world.querySelector('canvas'),ctx=canvas.getContext('2d')
+  const markers=el('markers'),list=el('sourceList')
+  const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
+  const total=rows=>rows.reduce((n,r)=>n+r.count,0)
+  const amount=(n,unit)=>fmt(n)+' '+unit+(n===1?'':'s')
+  const located=r=>r.lat!=null&&r.lon!=null
+  const compact=new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1})
+  let countries,loading=false,sources=[],selection=null,signature,limit=25
+  let width,height,scale,cx=0,cy=-5,zoom=1,frame,drag
+  const px=x=>(x-cx)*scale+width/2
+  const py=y=>(y-cy)*scale+height/2
+
+  async function load(){
+    redraw()
+    if(countries||loading)return
+    loading=true
+    try{
+      const response=await fetch('/admin/world.json')
+      if(!response.ok)throw Error()
+      countries=(await response.json()).map(c=>({...c,path:new Path2D(c.path)}))
+      el('mapState').hidden=true
+      redraw()
+    }catch{
+      text('mapState','Could not load map. Reopen Security to retry.')
+    }finally{loading=false}
+  }
+
+  function update(rows){
+    const period=el('range').selectedOptions[0]
+    const key=period.value+JSON.stringify(rows)
+    if(key===signature)return
+    signature=key
+    sources=rows
+    const unknown=total(rows.filter(r=>!located(r)))
+    const count=rows.filter(r=>r.source!=='Multiple').length
+    const range=Number(period.value)>data.retentionDays?'Last '+data.retentionDays+' days':period.text
+    text('mapTotals',[range,amount(total(rows),'event'),amount(count,'IP')].join(' · '))
+    el('unmapped').hidden=!unknown
+    text('unmapped',fmt(unknown)+' unmapped')
+    if(selection&&!rows.some(matches))selection=null
+    renderSources()
+    redraw()
+  }
+
+  const matches=r=>!selection||(selection==='unmapped'?!located(r):selection.has(r.source))
+  function select(group){
+    selection=group
+    limit=25
+    list.scrollTop=0
+    renderSources()
+    redraw()
+  }
+  function renderSources(){
+    const rows=sources.filter(matches)
+    const title=selection==='unmapped'?'Unmapped':selection?amount(rows.length,'IP')+' selected':'All sources'
+    text('sourceTitle',title)
+    el('showAll').hidden=!selection
+    const scroll=list.scrollTop
+    list.replaceChildren()
+    if(!rows.length)list.append(node('div','No security events in this period.','empty'))
+    for(const row of rows.slice(0,limit)){
+      const item=node('article'),head=node('div',undefined,'bar')
+      head.append(node('code',row.source==='Multiple'?'Overflow':row.source),node('span',fmt(row.count),'badge'))
+      const kinds=row.kinds.map(k=>k.kind+' × '+fmt(k.count)).join(' · ')
+      const times=stamp(row.first)+(row.last!==row.first?' – '+stamp(row.last):'')
+      item.append(head,node('small',row.location||'No individual IP recorded'),node('div',kinds,'kinds'),node('small',times))
+      const actions=node('div',undefined,'bar')
+      if(located(row)){
+        const locate=node('button','Locate')
+        locate.onclick=()=>{
+          cx=row.lon
+          cy=-row.lat
+          zoom=Math.max(zoom,8)
+          select(new Set([row.source]))
+          world.scrollIntoView({block:'nearest'})
+        }
+        actions.append(locate)
+      }
+      if(row.source!=='Multiple'){
+        const requests=node('button','All requests')
+        requests.onclick=()=>{
+          queryRequests(new URLSearchParams({ip:row.source,all:'1'}))
+          form.scrollIntoView({block:'nearest'})
+        }
+        actions.append(requests)
+      }
+      if(actions.childElementCount)item.append(actions)
+      list.append(item)
+    }
+    if(rows.length>limit){
+      const more=node('button','Show more')
+      more.onclick=()=>{limit+=25;renderSources()}
+      list.append(more)
+    }
+    list.scrollTop=scroll
+  }
+
+  // Group overlapping markers in screen space, keeping the busiest IP as
+  // the anchor. IPs at identical coordinates stay individually inspectable.
+  function clusters(){
+    const groups=[]
+    for(const row of sources){
+      if(!located(row))continue
+      const x=px(row.lon),y=py(-row.lat)
+      if(x<0||y<0||x>width||y>height)continue
+      let g=groups.find(g=>(x-g.x)**2+(y-g.y)**2<48**2)
+      if(!g){
+        g={x,y,rows:[],count:0}
+        groups.push(g)
+      }
+      g.rows.push(row)
+      g.count+=row.count
+    }
+    return groups
+  }
+  function drawMarkers(groups){
+    const fragment=document.createDocumentFragment()
+    for(const {x,y,count,rows} of groups){
+      const button=node('button',count>=1000?compact.format(count):fmt(count),'pin')
+      const size=Math.min(46,27+Math.log2(count)*3)
+      button.style.width=size+'px'
+      button.style.left=x+'px'
+      button.style.top=y+'px'
+      button.title=[amount(count,'event'),amount(rows.length,'IP'),...new Set(rows.slice(0,3).map(r=>r.location))].join(' · ')
+      button.setAttribute('aria-label',button.title)
+      button.setAttribute('aria-pressed',String(!!selection&&rows.some(matches)))
+      button.onclick=()=>{
+        select(new Set(rows.map(r=>r.source)))
+        if(innerWidth<801)el('sourceTitle').scrollIntoView({block:'nearest'})
+      }
+      fragment.append(button)
+    }
+    markers.replaceChildren(fragment)
+  }
+  function drawLand(groups){
+    ctx.save()
+    ctx.translate(px(0),py(0))
+    ctx.scale(scale,scale)
+    ctx.lineWidth=.8/scale
+    ctx.strokeStyle='#aec3bc'
+    ctx.fillStyle='#fffcf1'
+    for(const c of countries){
+      ctx.fill(c.path,'evenodd')
+      ctx.stroke(c.path)
+    }
+    ctx.restore()
+    // Reserve room around markers before fitting country labels.
+    const taken=groups.map(g=>({x:g.x,y:g.y,r:25,h:25}))
+    ctx.font='500 11px system-ui'
+    ctx.textAlign='center'
+    ctx.textBaseline='middle'
+    function label(name,x,y){
+      const r=ctx.measureText(name).width/2+4
+      if(x<r||x>width-r||y<9||y>height-9)return
+      if(taken.some(b=>Math.abs(x-b.x)<b.r+r&&Math.abs(y-b.y)<b.h+10))return
+      taken.push({x,y,r,h:10})
+      ctx.strokeText(name,x,y)
+      ctx.fillText(name,x,y)
+    }
+    ctx.strokeStyle='#fffcf1'
+    ctx.lineWidth=3
+    ctx.lineJoin='round'
+    ctx.fillStyle='#344a43'
+    if(zoom>=2){
+      for(const {rows,x,y} of groups){
+        const places=new Set(rows.map(r=>r.location))
+        if(places.size===1)label(rows[0].location.split(',')[0],x,y+37)
+      }
+    }
+    ctx.fillStyle='#566b61'
+    for(const c of countries){
+      if(c.rank>2+Math.log2(zoom))continue
+      const x=px(c.x),y=py(c.y)
+      const name=c.name==='United States of America'?'United States':c.name
+      label(name,x,y)
+    }
+  }
+  function redraw(){
+    if(!frame)frame=requestAnimationFrame(draw)
+  }
+  function draw(){
+    frame=0
+    width=world.clientWidth
+    height=world.clientHeight
+    if(!width||!height)return
+    scale=Math.min((width-46)/360,(height-38)/170)*zoom
+    const dx=Math.max(0,180-(width/2-24)/scale),dy=Math.max(0,90-(height/2-24)/scale)
+    cx=clamp(cx,-dx,dx)
+    cy=clamp(cy,-dy,dy)
+    const ratio=Math.min(devicePixelRatio,2)
+    if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){
+      canvas.width=Math.round(width*ratio)
+      canvas.height=Math.round(height*ratio)
+    }
+    ctx.setTransform(ratio,0,0,ratio,0,0)
+    ctx.clearRect(0,0,width,height)
+    const groups=clusters()
+    if(countries)drawLand(groups)
+    drawMarkers(groups)
+    el('zoomIn').disabled=zoom>=32
+    el('zoomOut').disabled=zoom<=1
+  }
+  function magnify(factor,x=width/2,y=height/2){
+    const next=clamp(zoom*factor,1,32)
+    const shift=(1-zoom/next)/scale
+    cx+=(x-width/2)*shift
+    cy+=(y-height/2)*shift
+    zoom=next
+    redraw()
+  }
+  el('zoomIn').onclick=()=>{
+    const anchor=selection&&sources.find(r=>matches(r)&&located(r))
+    if(anchor){cx=anchor.lon;cy=-anchor.lat}
+    magnify(2)
+  }
+  el('zoomOut').onclick=()=>magnify(.5)
+  el('resetMap').onclick=()=>{cx=0;cy=-5;zoom=1;select(null)}
+  el('unmapped').onclick=()=>select('unmapped')
+  el('showAll').onclick=()=>select(null)
+  world.onwheel=e=>{
+    if(!e.ctrlKey&&!e.metaKey)return
+    e.preventDefault()
+    const box=world.getBoundingClientRect()
+    magnify(e.deltaY<0?1.25:.8,e.clientX-box.left,e.clientY-box.top)
+  }
+  world.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0||e.target.closest('button'))return
+    world.setPointerCapture(e.pointerId)
+    drag={x:e.clientX,y:e.clientY,cx,cy}
+  }
+  world.onpointermove=e=>{
+    if(!drag||!world.hasPointerCapture(e.pointerId))return
+    cx=drag.cx-(e.clientX-drag.x)/scale
+    cy=drag.cy-(e.clientY-drag.y)/scale
+    redraw()
+  }
+  world.onlostpointercapture=()=>drag=null
+  world.onkeydown=e=>{
+    const pan={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+    if(pan){cx+=pan[0]*80/scale;cy+=pan[1]*80/scale;redraw()}
+    else if(e.key==='+'||e.key==='=')magnify(2)
+    else if(e.key==='-')magnify(.5)
+    else if(e.key==='Home')el('resetMap').click()
+    else return
+    e.preventDefault()
+  }
+  new ResizeObserver(redraw).observe(world)
+  return {load,update}
+})()

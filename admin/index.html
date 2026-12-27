@@ -4,6 +4,7 @@
 <title>Hamsti · Lobby overview</title>
 <link rel="stylesheet" href="/admin/style.css">
 <script defer src="/admin/app.js"></script>
+<script defer src="/admin/map.js"></script>
 </head><body>
 <header><div class="wrap bar">
   <div class="brand">Hamsti <span>Owner</span></div>
@@ -46,6 +47,35 @@
       <button data-tab="security" aria-pressed="false">Security</button>
       <button data-tab="requests" aria-pressed="false">Requests</button>
     </nav>
+    <section id="securityMap" aria-labelledby="mapTitle" hidden>
+      <div class="bar mapHeading">
+        <h2 id="mapTitle">Security events by IP</h2>
+        <small id="mapTotals" role="status">Loading sources…</small>
+        <button id="unmapped" hidden></button>
+      </div>
+      <div class="mapLayout">
+        <div class="mapFrame">
+          <div id="world" tabindex="0" role="group" aria-label="World map. Pan with arrow keys, zoom with plus and minus, or press Home to reset.">
+            <canvas aria-hidden="true"></canvas>
+            <div id="markers"></div>
+          </div>
+          <div class="mapControls">
+            <button id="zoomIn" aria-label="Zoom in">+</button>
+            <button id="zoomOut" aria-label="Zoom out">−</button>
+            <button id="resetMap" aria-label="Reset world view" title="Reset world view">⟲</button>
+          </div>
+          <small id="mapState">Loading map…</small>
+        </div>
+        <div class="sources">
+          <div class="bar"><h2 id="sourceTitle">All sources</h2><button id="showAll" hidden>Show all</button></div>
+          <div id="sourceList"></div>
+        </div>
+      </div>
+      <div class="bar mapLegend">
+        <small>Numbers show events. Select a marker to see its IPs. Zoom to separate nearby locations.</small>
+        <small>Approximate locations · <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a> · <a href="https://db-ip.com/" rel="noreferrer">DB-IP</a></small>
+      </div>
+    </section>
     <form id="requestFilters" hidden>
       <span id="requestScope"></span>
       <input name="ip" aria-label="Source IP" placeholder="Source IP" maxlength="64">

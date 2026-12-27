@@ -48,6 +48,39 @@ test('session history counts arrivals, peak, expiry and re-use without the empty
   assert.ok(!JSON.stringify(data).includes('Tiny'))
 })
 
+test('security map rolls up all matching minutes by IP and follows the chart period',t=>{
+  let time=1750000020000
+  const stats=monitor(':memory:',()=>time)
+  t.after(()=>stats.close())
+  const ip='192.0.2.1',other='2001:db8::2'
+  const map=days=>stats.securityMap(stats.report(days).start,null,()=>{})
+  stats.event('Old warning',ip)
+  time+=2*86400000
+  const first=time
+  for(let i=0;i<30;i++){
+    stats.event('Unknown path',ip)
+    stats.event('Unknown path',ip,'curl/8.1')
+    time+=60000
+  }
+  stats.event('Request limit',ip)
+  stats.event('Request limit',other)
+  stats.event('Owner closed lobby',ip)
+  stats.event('Admin signed in',ip)
+  stats.connection('Game page',ip)
+  const rows=map(1)
+  assert.equal(rows.length,2)
+  assert.deepEqual(rows[0],{source:ip,count:61,first,last:time,kinds:[
+    {kind:'Unknown path',count:60},{kind:'Request limit',count:1}
+  ]})
+  assert.equal(rows[1].source,other)
+  assert.equal(rows[1].count,1)
+  stats.event('Unknown path',ip)
+  assert.equal(map(1)[0].count,62)
+  assert.equal(map(7)[0].count,63)
+  time+=101*86400000
+  assert.deepEqual(map(365),[])
+})
+
 test('dashboard requires authentication, persists through restarts and revokes on logout',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'hamsti-test-'))
   const config=join(dir,'admin.json')
@@ -73,7 +106,7 @@ test('dashboard requires authentication, persists through restarts and revokes o
   const post=(path,password,cookie='',from=origin)=>fetch(url+path,{method:'POST',redirect:'manual',
     body:new URLSearchParams({password}),headers:{origin:from,cookie}})
   const report=cookie=>fetch(url+'/data',{headers:{cookie}})
-  assert.equal((await report('')).status,401)
+  assert.equal((await fetch(url+'/data?map=1')).status,401)
   assert.equal((await post('/login',password,'','https://other.invalid')).status,403)
   assert.equal((await post('/login','wrong')).status,401)
   const login=await post('/login',password)
@@ -97,6 +130,12 @@ test('dashboard requires authentication, persists through restarts and revokes o
   assert.equal(data.active[0].players[0].name,'Plum')
   assert.equal(data.total.joins,1)
   assert.equal(data.series.at(-1).warnings,3)
+  assert.ok(!('sources' in data))
+  const {sources}=await (await fetch(url+'/data?map=1',{headers:{cookie}})).json()
+  assert.equal(sources.length,1)
+  assert.equal(sources[0].count,3)
+  assert.equal(sources[0].location,'Unknown')
+  assert.ok(!('lat' in sources[0]))
   for(const secret of [password,cookie,seat.token,verifier.digest])assert.ok(!JSON.stringify(data).includes(secret))
   const [room]=data.active
   const [player]=room.players

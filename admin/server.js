@@ -16,7 +16,7 @@ export function dashboard(config,origin,readBody){
   const enrich=locations(join(dirname(config),'city.mmdb'))
   const db=stats.db
   db.prepare('DELETE FROM sessions WHERE generation<>?').run(verifier.salt)
-  const files=new Map(['login.html','index.html','style.css','app.js'].map(name=>[name,readFileSync(new URL(name,import.meta.url))]))
+  const files=new Map(['login.html','index.html','style.css','app.js','map.js','world.json'].map(name=>[name,readFileSync(new URL(name,import.meta.url))]))
   let checking=0
   async function route(req,res,path,security,store){
     const ip=security.source(req)
@@ -93,6 +93,8 @@ export function dashboard(config,origin,readBody){
       return send(401,'Sign in required')
     }
     if(path==='/admin/app.js')return send(200,files.get('app.js'),'text/javascript')
+    if(path==='/admin/map.js')return send(200,files.get('map.js'),'text/javascript')
+    if(path==='/admin/world.json')return send(200,files.get('world.json'),'application/json')
     if(path!=='/admin/data'&&path!=='/admin/requests')return send(404,'Not found')
     if(!security.allow(ip,'dashboard',120))return block()
     const params=new URLSearchParams(req.url.split('?')[1])
@@ -106,6 +108,7 @@ export function dashboard(config,origin,readBody){
     const active=store.overview()
     const data=stats.report([1,7,30,90,365].includes(days)?days:1,offset('history'),offset('security'),offset('connections'))
     data.geoDate=enrich([...data.connections,...data.events,...active.flatMap(room=>room.players)])
+    if(params.get('map')==='1')data.sources=stats.securityMap(data.start,data.geoDate,enrich)
     return send(200,JSON.stringify({...data,active}),'application/json')
   }
   return {route,monitor:stats}

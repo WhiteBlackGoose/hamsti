@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite'
 
 const hour=3600000, day=hour*24
 const retentionDays=100
+const ownerActions=['Admin signed in','Owner closed lobby']
 const bucket=(time,span)=>Math.floor(time/span)*span
 
 // Store population changes and hourly peaks even for visits between dashboard polls.
@@ -47,6 +48,27 @@ export function monitor(path,now=Date.now){
     ON CONFLICT(t) DO UPDATE SET visits=visits+excluded.visits,joins=joins+excluded.joins,
     players=max(players,excluded.players),rooms=max(rooms,excluded.rooms),warnings=warnings+excluded.warnings`)
   const pending=new Map()
+  const grouped=db.prepare(`SELECT source,kind,sum(count) count,min(t) first,max(t) last
+    FROM traffic WHERE stream='security' AND t>=? AND kind NOT IN (?,?)
+    GROUP BY source,kind ORDER BY count DESC`)
+  // The caller has just flushed the same snapshot used for the trend chart.
+  let cached
+  function securityMap(start,geoDate,enrich){
+    if(cached?.start===start&&cached.geoDate===geoDate)return cached.sources
+    const ips=new Map()
+    for(const {source,kind,count,first,last} of grouped.iterate(start,...ownerActions)){
+      if(!ips.has(source))ips.set(source,{source,count:0,first,last,kinds:[]})
+      const ip=ips.get(source)
+      ip.count+=count
+      ip.first=Math.min(ip.first,first)
+      ip.last=Math.max(ip.last,last)
+      ip.kinds.push({kind,count})
+    }
+    const sources=[...ips.values()].sort((a,b)=>b.count-a.count||b.last-a.last)
+    enrich(sources,true)
+    cached={start,geoDate,sources}
+    return sources
+  }
   let players=0,rooms=0,lastClean=-1,lastCheckpoint=-1
   function sample(time,visits=0,joins=0,warnings=0){
     rollup.run(bucket(time,hour),visits,joins,players,rooms,warnings)
@@ -121,7 +143,10 @@ export function monitor(path,now=Date.now){
       try{
         for(const row of pending.values()){
           log.run(row.stream,row.t,row.kind,row.source,row.client,row.code,row.count)
-          if(row.stream==='security'&&!['Admin signed in','Owner closed lobby'].includes(row.kind))sample(row.t,0,0,row.count)
+          if(row.stream==='security'&&!ownerActions.includes(row.kind)){
+            cached=undefined
+            sample(row.t,0,0,row.count)
+          }
         }
         db.exec('COMMIT')
         pending.clear()
@@ -137,6 +162,7 @@ export function monitor(path,now=Date.now){
       db.prepare('DELETE FROM visits WHERE finish<?').run(t-retentionDays*day)
       const expire=db.prepare('DELETE FROM traffic WHERE stream=? AND t<?')
       for(const stream of Object.keys(groups))expire.run(stream,t-retentionDays*day)
+      cached=undefined
       lastClean=t
     }
   }
@@ -153,5 +179,5 @@ export function monitor(path,now=Date.now){
       since:db.prepare('SELECT min(t) AS t FROM hours').get().t,
       total:db.prepare('SELECT sum(visits) visits,sum(joins) joins,max(players) peak FROM hours').get()}
   }
-  return {join,leave,resume,event,connection,report,flush,db,requests,close(){flush();requests.close();db.close()}}
+  return {join,leave,resume,event,connection,report,securityMap,flush,db,requests,close(){flush();requests.close();db.close()}}
 }

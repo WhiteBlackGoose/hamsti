@@ -43,7 +43,7 @@ export function locations(path){
     }catch{console.warn('Unable to load the local IP location database')}
   }
   load()
-  return function enrich(rows){
+  return function enrich(rows,coordinates=false){
     load()
     const cache=new Map()
     for(const row of rows){
@@ -55,9 +55,14 @@ export function locations(path){
         const city=match?.city?.names?.en
         const region=match?.subdivisions?.[0]?.names?.en
         const country=match?.country?.names?.en
-        cache.set(ip,[...new Set([city,region,country].filter(Boolean))].join(', ')||unknown)
+        const info={location:[...new Set([city,region,country].filter(Boolean))].join(', ')||unknown}
+        const {latitude:lat,longitude:lon}=match?.location??{}
+        if(coordinates&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180){
+          Object.assign(info,{lat,lon})
+        }
+        cache.set(ip,info)
       }
-      row.location=cache.get(ip)
+      Object.assign(row,cache.get(ip))
     }
     return reader?.metadata.buildEpoch?.toISOString().slice(0,10)??null
   }
