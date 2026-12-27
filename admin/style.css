@@ -275,3 +275,45 @@ html:has(#mapPreview[open]){overflow:hidden}
   #networkChart #groupBy{margin-right:0}
   .providerMark{font-size:10px}
 }
+
+#networkView{gap:2px;padding:3px;background:#f1eee7;border-radius:10px;flex-wrap:wrap}
+#securityMap #networkView button{display:flex;align-items:center;gap:6px;border:0;background:transparent;padding:5px 9px}
+#securityMap #networkView button[aria-pressed=true]{background:#fffefa;color:var(--ink);box-shadow:0 1px 3px #44230025}
+#networkView svg{width:14px;height:14px;fill:currentColor;margin:0}
+#networkKey:not([data-view=bars]):not(:empty){position:relative;display:block;height:clamp(320px,32vw,420px);margin-top:12px}
+#networkKey[data-view=cloud]{background:#f8f6f0;border-radius:12px}
+#networkChart #networkKey:not([data-view=bars]) button{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;
+  position:absolute;border:0;overflow:hidden;padding:0;text-align:center;outline-offset:-3px;
+  color:white;background:color-mix(in srgb,var(--tone) 79%,#152534);border-radius:8px;
+}
+#networkChart #networkKey[data-view=cloud] button{border-radius:50%}
+#networkChart #networkKey:not([data-view=bars]) button:hover{filter:brightness(1.12)}
+#networkChart #networkKey:not([data-view=bars]) button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #352e27,inset 0 0 0 5px white}
+#networkKey:not([data-view=bars]) .track{display:none}
+#networkKey:not([data-view=bars]) .networkLabel{
+  width:90%;font-size:13px;font-weight:650;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;
+}
+#networkKey[data-view=cloud] .networkLabel{width:79%}
+#networkKey:not([data-view=bars]) strong{font:700 19px/1 system-ui;letter-spacing:-.03em}
+#networkKey:not([data-view=bars]) small{color:#fffd;font-size:12px;line-height:1.1}
+#networkKey [data-size=large] .networkLabel{font-size:16px}
+#networkKey:not([data-view=bars]) [data-size=large] strong{font-size:29px}
+#networkChart #networkKey [data-size=medium]{gap:3px}
+#networkKey [data-size=medium] :is(svg,.providerMark){width:23px;height:23px;padding:3px}
+#networkKey [data-size=medium] .networkLabel{font-size:12px}
+#networkKey [data-size=small] :is(svg,.providerMark,small),#networkKey [data-size=tiny] :not(strong),#networkKey [data-size=dot]>*{display:none!important}
+#networkKey [data-size=small] .networkLabel{font-size:11px}
+#networkKey:not([data-view=bars]) [data-size=small] strong{font-size:14px}
+#networkKey:not([data-view=bars]) [data-size=tiny] strong{font-size:11px}
+#plotFoot{margin:8px 3px 0;justify-content:space-between;font-size:13px;gap:6px;flex-wrap:wrap}
+#plotReadout{font-weight:600;overflow-wrap:anywhere}
+#plotPages{gap:6px;color:var(--muted)}
+#mapPreview #networkKey:not([data-view=bars]):not(:empty){height:clamp(175px,23dvh,350px)}
+@media(max-width:650px){
+  #networkKey:not([data-view=bars]):not(:empty){height:390px}
+  #networkChart #networkView{order:2;margin:3px auto}
+  #networkChart #networkMetric{order:3;margin:0 auto}
+  #securityMap #networkView button{padding:5px 7px;gap:4px}
+}

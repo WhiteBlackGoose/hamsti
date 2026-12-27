@@ -37,19 +37,112 @@ const trafficMap=(()=>{
 
   const chartToggle=el('toggleChart'),chartBars=el('networkBars'),keyArea=el('networkKey')
   const groupBy=el('groupBy'),more=el('moreNetworks'),named=el('namedNetworks')
+  // Add entries to a strip along the shorter edge until the worst tile
+  // would become less square. Each strip consumes its exact share of area.
+  function treemap(weights,w,h){
+    const scale=w*h/weights.reduce((a,b)=>a+b,0)
+    const areas=weights.map(n=>n*scale),boxes=[]
+    let x=0,y=0
+    while(boxes.length<areas.length){
+      const start=boxes.length,side=Math.min(w,h)
+      let end=start,sum=0,worst=Infinity
+      while(end<areas.length){
+        const next=sum+areas[end],square=(next/side)**2
+        const score=Math.max(areas[start]/square,square/areas[end])
+        if(score>worst)break
+        worst=score
+        sum=next
+        end++
+      }
+      const thickness=sum/side,vertical=w>=h
+      let offset=0
+      for(let i=start;i<end;i++){
+        const span=areas[i]/thickness
+        boxes.push(vertical?[x,y+offset,thickness,span]:[x+offset,y,span,thickness])
+        offset+=span
+      }
+      if(vertical){x+=thickness;w-=thickness}
+      else{y+=thickness;h-=thickness}
+    }
+    return boxes
+  }
+
+  // Pack largest first, trying tangent positions around existing circles.
+  // Using sqrt for the radius keeps area proportional to traffic.
+  function bubbleCloud(weights,w,h){
+    const placed=[],angles=Array.from({length:36},(_,i)=>[Math.cos(i*Math.PI/18),Math.sin(i*Math.PI/18)])
+    let left=0,right=0,top=0,bottom=0
+    for(const n of weights){
+      const r=Math.sqrt(n)
+      let best=Infinity,x=0,y=0
+      for(const anchor of placed){
+        for(const [dx,dy] of angles){
+          const a=anchor.x+dx*(anchor.r+r),b=anchor.y+dy*(anchor.r+r)
+          const score=Math.hypot(a/w,b/h)
+          if(score>=best||placed.some(p=>(a-p.x)**2+(b-p.y)**2<(r+p.r)**2-1e-7))continue
+          best=score
+          x=a
+          y=b
+        }
+      }
+      placed.push({x,y,r})
+      left=Math.min(left,x-r)
+      right=Math.max(right,x+r)
+      top=Math.min(top,y-r)
+      bottom=Math.max(bottom,y+r)
+    }
+    const scale=Math.min(w/(right-left),h/(bottom-top))
+    return placed.map(({x,y,r})=>[w/2+(x-r-(left+right)/2)*scale,h/2+(y-r-(top+bottom)/2)*scale,2*r*scale,2*r*scale])
+  }
+
+  const styles=el('networkView').querySelectorAll('button')
+  const pageSize=48
+  let view='tree',plotPage=0
+  try{
+    const saved=localStorage.getItem('hamsti.admin.chart')
+    if([...styles].some(btn=>btn.dataset.view===saved))view=saved
+  }catch{}
+  for(const btn of styles)btn.onclick=()=>{
+    view=btn.dataset.view
+    try{localStorage.setItem('hamsti.admin.chart',view)}catch{}
+    plotPage=0
+    chart()
+  }
+  el('plotPrev').onclick=()=>{plotPage--;chart()}
+  el('plotNext').onclick=()=>{plotPage++;chart()}
+  function layoutPlot(){
+    if(view==='bars')return
+    const buttons=[...keyArea.children],w=keyArea.clientWidth,h=keyArea.clientHeight
+    if(!buttons.length||!w||!h)return
+    const positions=(view==='tree'?treemap:bubbleCloud)(buttons.map(b=>Number(b.dataset.weight)),w,h)
+    buttons.forEach((button,i)=>{
+      const [x,y,width,height]=positions[i]
+      const short=Math.min(width,height)
+      const gap=Math.min(4,short*.08)
+      Object.assign(button.style,{left:(x+gap/2)+'px',top:(y+gap/2)+'px',width:(width-gap)+'px',height:(height-gap)+'px'})
+      const space=Math.min(height,width*1.25)
+      button.dataset.size=space>=149?'large':space>=116?'medium':space>=66?'small':short>=15?'tiny':'dot'
+      const n=Number(button.dataset.weight)
+      button.querySelector('strong').textContent=width<100&&n>=1000?compact.format(n):fmt(n)
+    })
+  }
+  new ResizeObserver(layoutPlot).observe(keyArea)
+
   let byVolume=false,inlineOpen=true,expanded=false
   function showChart(open){
     chartToggle.setAttribute('aria-expanded',String(open))
-    chartBars.hidden=el('networkMetric').hidden=groupBy.hidden=!open
+    chartBars.hidden=el('networkMetric').hidden=el('networkView').hidden=groupBy.hidden=!open
   }
   chartToggle.onclick=()=>showChart(chartBars.hidden)
   more.onclick=()=>{expanded=!expanded;chart()}
   groupBy.onchange=()=>{
+    plotPage=0
     expanded=false
     networkType.value=''
     networkType.onchange()
   }
   for(const id of ['byIP','byVolume'])el(id).onclick=()=>{
+    plotPage=0
     byVolume=id==='byVolume'
     el('byVolume').setAttribute('aria-pressed',String(byVolume))
     el('byIP').setAttribute('aria-pressed',String(!byVolume))
@@ -91,8 +184,11 @@ const trafficMap=(()=>{
     return [mark,color]
   }
 
-  // All bars keep the same denominator when one of them filters the map.
+  // Keep the denominator stable when a chart selection filters the map.
   function chart(){
+    const area=view!=='bars'
+    keyArea.dataset.view=view
+    for(const btn of styles)btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
     const mode=groupBy.value,counts=new Map(),types=new Map()
     let sum=0
     for(const row of allSources){
@@ -110,7 +206,7 @@ const trafficMap=(()=>{
     text('byVolume',requestsMode?'Requests':'Events')
     const basis=byVolume?amount(sum,unit)+' with a recorded IP':fmt(sum)+' unique '+(sum===1?'IP':'IPs')
     const notes={provider:'Named service when available, otherwise the network operator.',type:'Types can overlap.',list:'One IP can match multiple lists.',asn:'Grouped by network number and operator.'}
-    text('networkNote',sum?basis+' · '+notes[mode]+' Select a bar to filter the map.':'No IPs for these filters.')
+    text('networkNote',sum?basis+' · '+notes[mode]+' Select a '+({bars:'bar',tree:'tile',cloud:'bubble'})[view]+' to filter the map.':'No IPs for these filters.')
     const selected=networkType.value
     const entries=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([name,count])=>({
       value:mode==='type'?name:'group:'+name,label:mode==='type'?categories[name][0]:name,count
@@ -126,17 +222,29 @@ const trafficMap=(()=>{
     const fragment=document.createDocumentFragment()
     let focused
     const cutoff=10
-    more.hidden=entries.length<=cutoff
+    more.hidden=area||entries.length<=cutoff
     more.textContent=expanded?'Show top '+cutoff:'Show all '+fmt(entries.length)
     more.setAttribute('aria-expanded',String(expanded))
-    for(const [index,{value,label,count}] of entries.entries()){
-      if(!expanded&&index>=cutoff&&value!==selected)continue
+    const lastPage=Math.max(0,Math.ceil(entries.length/pageSize)-1)
+    plotPage=clamp(plotPage,0,lastPage)
+    const start=plotPage*pageSize,end=Math.min(entries.length,start+pageSize)
+    el('plotFoot').hidden=!area||!entries.length
+    el('plotPages').hidden=!lastPage
+    el('plotPrev').disabled=!plotPage
+    el('plotNext').disabled=plotPage===lastPage
+    text('plotRange',(start+1)+'–'+end+' of '+fmt(entries.length))
+    let active
+    const readout=button=>text('plotReadout',button?.title||'')
+    const visible=area?entries.slice(start,end):entries
+    for(const [index,{value,label,count}] of visible.entries()){
+      if(!area&&!expanded&&index>=cutoff&&value!==selected)continue
       const type=mode==='type'?value:types.get(label)
       const [glyph,color]=groupIcon(label,type)
       const percent=count/sum*100
       const share=percent<.1?'<0.1%':fmt(Math.round(percent*10)/10)+'%'
       const button=node('button',glyph)
       button.dataset.category=value
+      button.dataset.weight=count
       button.style.setProperty('--tone',color)
       const fill=node('span')
       fill.style.width=percent+'%'
@@ -144,6 +252,11 @@ const trafficMap=(()=>{
       button.setAttribute('aria-pressed',String(selected===value))
       button.title=label+', '+amount(count,unit)+', '+share
       button.setAttribute('aria-label',button.title)
+      if(area){
+        if(value===selected)active=button
+        button.onpointerenter=button.onfocus=()=>readout(button)
+        button.onpointerleave=button.onblur=()=>readout(active||keyArea.firstElementChild)
+      }
       button.onclick=()=>{
         networkType.value=networkType.value===value?'':value
         networkType.onchange()
@@ -152,6 +265,10 @@ const trafficMap=(()=>{
       fragment.append(button)
     }
     keyArea.replaceChildren(fragment)
+    if(area){
+      layoutPlot()
+      readout(active||keyArea.firstElementChild)
+    }
     focused?.focus({preventScroll:true})
   }
 
@@ -184,6 +301,7 @@ const trafficMap=(()=>{
 
   async function load(requests){
     if(requestsMode!==requests){
+      plotPage=0
       requestsMode=requests
       signature=undefined
       sources=allSources=[]

@@ -118,6 +118,11 @@
             <option value="list">Matched lists</option>
             <option value="asn">ASN operators</option>
           </select>
+          <div class="bar" id="networkView" role="group" aria-label="Chart style">
+            <button data-view="bars" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h14v3H1zM1 6h9v3H1zM1 11h6v3H1z"/></svg>Bars</button>
+            <button data-view="tree" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h7v14H1zM9.5 1H15v8H9.5zM9.5 10.5H15V15H9.5z"/></svg>Treemap</button>
+            <button data-view="cloud" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="8" r="4.8"/><circle cx="12" cy="4" r="3.1"/><circle cx="12.5" cy="12" r="3.4"/></svg>Bubble cloud</button>
+          </div>
           <div class="bar" id="networkMetric" role="group" aria-label="Measure by">
             <button aria-pressed="true" id="byIP">Unique IPs</button>
             <button aria-pressed="false" id="byVolume">Events</button>
@@ -125,6 +130,14 @@
         </div>
         <div id="networkBars">
           <div id="networkKey" role="group" aria-label="Filter map by network"></div>
+          <div class="bar" id="plotFoot">
+            <span id="plotReadout"></span>
+            <div class="bar" id="plotPages" hidden>
+              <button id="plotPrev" aria-label="Previous groups">‹</button>
+              <span id="plotRange"></span>
+              <button id="plotNext" aria-label="Next groups">›</button>
+            </div>
+          </div>
           <button id="moreNetworks" hidden>Show all</button>
           <small id="networkNote"></small>
         </div>
