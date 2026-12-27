@@ -209,7 +209,7 @@ html:has(#mapPreview[open]){overflow:hidden}
   #mapPreview #mapTitle span{display:none}
 }
 
-#networkType{font-size:12px;padding:6px}
+#networkType,#groupBy{font-size:12px;padding:6px;max-width:175px}
 #securityMap .ipLink,#securityMap .networkSources,.networkSources,.ipLink{background:none;border:none;padding:0;text-align:left;color:var(--green);font-size:12px;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .ipLink:hover,.networkSources:hover{text-decoration:underline}
 #networkStatus{margin:0 0 30px}
@@ -237,12 +237,13 @@ html:has(#mapPreview[open]){overflow:hidden}
 #networkChart #toggleChart{padding:5px 0;font-size:15px;color:var(--ink);border:0;background:none}
 #toggleChart:before{content:'›';display:inline-block;font:20px/1 Georgia;vertical-align:-1px;margin:0 9px 0 4px;color:var(--muted)}
 #toggleChart[aria-expanded=true]:before{transform:rotate(90deg)}
+#groupBy{margin-right:auto}
 #networkMetric{gap:2px;padding:3px;background:#f1eee7;border-radius:10px}
 #networkMetric button{background:transparent;border:0}
 #networkMetric button[aria-pressed=true]{background:#fffefa;box-shadow:0 1px 3px #44230025;color:var(--ink)}
 #networkKey{display:grid;gap:2px;margin-top:8px}
-#securityMap #networkKey button{display:grid;align-items:center;grid-template-columns:28px 112px 1fr 64px 60px;gap:10px;color:var(--ink);font-size:13px;padding:4px 8px;text-align:left;border:1px solid transparent;font-variant-numeric:tabular-nums}
-#networkKey svg{width:28px;height:28px;padding:5px;border-radius:8px;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,white)}
+#securityMap #networkKey button{display:grid;align-items:center;grid-template-columns:28px minmax(155px,24%) 1fr 64px 60px;gap:10px;color:var(--ink);font-size:13px;padding:4px 8px;text-align:left;border:1px solid transparent;font-variant-numeric:tabular-nums}
+#networkKey svg,.providerMark{width:28px;height:28px;padding:5px;border-radius:8px;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,white)}
 #networkKey .track{height:12px;border-radius:4px;background:#f0ede7}
 #networkKey .track span{display:block;background:var(--tone);height:100%;border-radius:4px;min-width:2px}
 #networkKey strong,#networkKey small{text-align:right}
@@ -255,9 +256,22 @@ html:has(#mapPreview[open]){overflow:hidden}
 @media(max-width:650px){
   #networkChart #toggleChart{font-size:14px}
   #networkChart #networkMetric button{padding:5px 8px}
-  #securityMap #networkKey button{grid-template-columns:24px 86px minmax(24px,1fr) minmax(26px,auto) 46px;gap:6px;font-size:12px;padding:6px 2px}
-  #networkKey svg{width:24px;height:24px;padding:4px}
+  #securityMap #networkKey button{grid-template-columns:24px 33% minmax(24px,1fr) minmax(26px,auto) 46px;gap:6px;font-size:12px;padding:6px 2px}
+  #networkKey svg,.providerMark{width:24px;height:24px;padding:4px}
   #networkKey .track{height:10px}
   #networkKey small,#networkNote{font-size:11px}
   #networkNote{margin-left:2px}
+}
+
+#networkKey .networkLabel{overflow-wrap:anywhere;line-height:1.28}
+.providerMark{display:grid;place-content:center;font:700 11px/1 system-ui}
+.providerMark.aws{font-size:12px;color:#253849;letter-spacing:-.7px}
+.providerMark.aws:after{content:'';height:5px;border-bottom:2px solid #e28b1e;border-radius:50%;margin-top:-3px;transform:rotate(5deg)}
+.providerMark.google{font:800 19px/1 system-ui}
+#securityMap #moreNetworks{margin:8px 0 2px 6px}
+@media(max-width:650px){
+  #networkChart .breakdownHead{gap:4px}
+  #networkChart #toggleChart{margin-right:auto}
+  #networkChart #groupBy{margin-right:0}
+  .providerMark{font-size:10px}
 }

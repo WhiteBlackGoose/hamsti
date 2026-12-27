@@ -36,57 +36,123 @@ const trafficMap=(()=>{
   const py=y=>(y-cy)*scale+height/2
 
   const chartToggle=el('toggleChart'),chartBars=el('networkBars'),keyArea=el('networkKey')
-  let byVolume=false,inlineOpen=true
+  const groupBy=el('groupBy'),more=el('moreNetworks'),named=el('namedNetworks')
+  let byVolume=false,inlineOpen=true,expanded=false
   function showChart(open){
     chartToggle.setAttribute('aria-expanded',String(open))
-    chartBars.hidden=el('networkMetric').hidden=!open
+    chartBars.hidden=el('networkMetric').hidden=groupBy.hidden=!open
   }
   chartToggle.onclick=()=>showChart(chartBars.hidden)
+  more.onclick=()=>{expanded=!expanded;chart()}
+  groupBy.onchange=()=>{
+    expanded=false
+    networkType.value=''
+    networkType.onchange()
+  }
   for(const id of ['byIP','byVolume'])el(id).onclick=()=>{
     byVolume=id==='byVolume'
     el('byVolume').setAttribute('aria-pressed',String(byVolume))
     el('byIP').setAttribute('aria-pressed',String(!byVolume))
     chart()
   }
-  // Use the entire filtered report as the denominator, even when a bar is
-  // selected. Multiple providers can label the same IP in the same category.
+
+  // A named service is stronger evidence than an ASN or a broad range list.
+  // Keep one primary provider per IP. The list view retains every match.
+  function groupsFor(n,mode){
+    if(mode==='type')return n.matches.length?n.matches.map(m=>m.type):['none']
+    if(mode==='list')return n.matches.length?n.matches.map(m=>m.label):['No list match']
+    const asn=n.asn?'AS'+n.asn:''
+    if(mode==='asn')return [[asn,n.org].filter(Boolean).join(' · ')||'Unknown operator']
+    const service=n.matches.find(m=>['Bot','Fetcher','Scanner','Relay','Proxy'].includes(m.type))
+      ??n.matches.find(m=>m.id==='aws'||m.id==='cloud')
+    return [service?.label||n.org||asn||'Unknown provider']
+  }
+  const palette=['#347496','#08796c','#7850aa','#b85b19','#5464ae','#96632a','#276788']
+  function groupIcon(label,type){
+    if(type)return [icon(type),categories[type][1]]
+    const brand=label.replace(/^AS[0-9]+ · /,'')
+    const initials=brand.match(/[\p{L}\p{N}]/gu)?.slice(0,2).join('')||'?'
+    const mark=node('b',initials.toUpperCase(),'providerMark')
+    let hash=0
+    for(const c of brand)hash=(hash*31+c.charCodeAt(0))>>>0
+    let color=palette[hash%palette.length]
+    if(brand==='AWS'){
+      mark.textContent='aws'
+      mark.classList.add('aws')
+      color='#cb7613'
+    }else if(brand.startsWith('Google')){
+      mark.textContent='G'
+      mark.classList.add('google')
+      color=brand==='Google Cloud'?'#3274cc':brand.includes('crawler')?'#128365':'#5666b4'
+    }else if(brand.startsWith('Cloudflare')){
+      mark.textContent='CF'
+      color='#c56016'
+    }else if(brand.startsWith('Unknown ')||brand==='No list match')return [icon('none'),categories.none[1]]
+    return [mark,color]
+  }
+
+  // All bars keep the same denominator when one of them filters the map.
   function chart(){
-    const counts=new Map()
+    const mode=groupBy.value,counts=new Map(),types=new Map()
     let sum=0
     for(const row of allSources){
       if(!row.network)continue
       const weight=byVolume?row.count:1
       sum+=weight
-      const types=new Set(row.network.matches.map(m=>m.type))
-      if(!types.size)types.add('none')
-      for(const type of types)counts.set(type,(counts.get(type)||0)+weight)
+      if(mode==='list'||mode==='provider'){
+        for(const m of row.network.matches){
+          if(m.id!=='aws'&&m.id!=='cloud')types.set(m.label,m.type)
+        }
+      }
+      for(const name of new Set(groupsFor(row.network,mode)))counts.set(name,(counts.get(name)||0)+weight)
     }
     const unit=byVolume?(requestsMode?'request':'event'):'IP'
     text('byVolume',requestsMode?'Requests':'Events')
     const basis=byVolume?amount(sum,unit)+' with a recorded IP':fmt(sum)+' unique '+(sum===1?'IP':'IPs')
-    text('networkNote',sum?basis+' · Categories can overlap. Select a bar to filter the map.':'No IPs for these filters.')
+    const notes={provider:'Named service when available, otherwise the network operator.',type:'Types can overlap.',list:'One IP can match multiple lists.',asn:'Grouped by network number and operator.'}
+    text('networkNote',sum?basis+' · '+notes[mode]+' Select a bar to filter the map.':'No IPs for these filters.')
+    const selected=networkType.value
+    const entries=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([name,count])=>({
+      value:mode==='type'?name:'group:'+name,label:mode==='type'?categories[name][0]:name,count
+    }))
+    named.label=groupBy.selectedOptions[0].text
+    named.hidden=mode==='type'||!entries.length
+    named.replaceChildren()
+    if(!named.hidden){
+      for(const {label,value} of entries)named.append(new Option(label,value))
+      networkType.value=selected
+    }
     const focus=document.activeElement?.dataset.category
     const fragment=document.createDocumentFragment()
-    for(const [type,count] of [...counts].sort((a,b)=>b[1]-a[1])){
-      const [label,color]=categories[type]
+    let focused
+    const cutoff=10
+    more.hidden=entries.length<=cutoff
+    more.textContent=expanded?'Show top '+cutoff:'Show all '+fmt(entries.length)
+    more.setAttribute('aria-expanded',String(expanded))
+    for(const [index,{value,label,count}] of entries.entries()){
+      if(!expanded&&index>=cutoff&&value!==selected)continue
+      const type=mode==='type'?value:types.get(label)
+      const [glyph,color]=groupIcon(label,type)
       const percent=count/sum*100
       const share=percent<.1?'<0.1%':fmt(Math.round(percent*10)/10)+'%'
-      const button=node('button',icon(type))
-      button.dataset.category=type
+      const button=node('button',glyph)
+      button.dataset.category=value
       button.style.setProperty('--tone',color)
       const fill=node('span')
       fill.style.width=percent+'%'
-      button.append(node('span',label),node('span',fill,'track'),node('strong',fmt(count)),node('small',share))
-      button.setAttribute('aria-pressed',String(networkType.value===type))
-      button.setAttribute('aria-label',label+', '+amount(count,unit)+', '+share)
+      button.append(node('span',label,'networkLabel'),node('span',fill,'track'),node('strong',fmt(count)),node('small',share))
+      button.setAttribute('aria-pressed',String(selected===value))
+      button.title=label+', '+amount(count,unit)+', '+share
+      button.setAttribute('aria-label',button.title)
       button.onclick=()=>{
-        networkType.value=networkType.value===type?'':type
+        networkType.value=networkType.value===value?'':value
         networkType.onchange()
       }
+      if(value===focus)focused=button
       fragment.append(button)
     }
     keyArea.replaceChildren(fragment)
-    if(focus)keyArea.querySelector('[data-category="'+focus+'"]')?.focus({preventScroll:true})
+    focused?.focus({preventScroll:true})
   }
 
   // Keep the live map, filters and camera intact across both layouts.
@@ -146,6 +212,7 @@ const trafficMap=(()=>{
   }
 
   networkType.onchange=()=>{
+    if(networkType.value&&!networkType.value.startsWith('group:'))groupBy.value='type'
     selection=null
     limit=25
     list.scrollTop=0
@@ -153,10 +220,15 @@ const trafficMap=(()=>{
   }
   function update(input){
     allSources=input
-    const type=networkType.value
-    const rows=!type?input:input.filter(r=>r.network&&(type==='none'?!r.network.matches.length:r.network.matches.some(m=>m.type===type)))
+    let type=networkType.value
+    const group=type.startsWith('group:')?type.slice(6):type
+    let rows=!type?input:input.filter(r=>r.network&&groupsFor(r.network,groupBy.value).includes(group))
+    if(type.startsWith('group:')&&!rows.length){
+      type=networkType.value=''
+      rows=input
+    }
     const period=el('range').selectedOptions[0]
-    const key=JSON.stringify([type,period.value,filters.get('minute'),input])
+    const key=JSON.stringify([groupBy.value,type,period.value,filters.get('minute'),input])
     const unknown=total(rows.filter(r=>!located(r)))
     const count=rows.filter(r=>r.source!=='Multiple').length
     const summary=[]
@@ -304,7 +376,7 @@ const trafficMap=(()=>{
         summary.push(fmt(count-bad)+' good',fmt(bad)+' bad')
       }
       const types=new Set(rows.flatMap(r=>r.network?.matches.map(m=>m.type)??[]))
-      const type=networkType.value||Object.keys(categories).find(t=>types.has(t))
+      const type=(groupBy.value==='type'&&networkType.value)||Object.keys(categories).find(t=>types.has(t))
       if(type&&type!=='none'){
         const badge=icon(type)
         badge.style.backgroundColor=categories[type][1]
