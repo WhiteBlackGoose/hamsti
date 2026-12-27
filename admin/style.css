@@ -242,21 +242,21 @@ html:has(#mapPreview[open]){overflow:hidden}
 #networkMetric button{background:transparent;border:0}
 #networkMetric button[aria-pressed=true]{background:#fffefa;box-shadow:0 1px 3px #44230025;color:var(--ink)}
 #networkKey{display:grid;gap:2px;margin-top:8px}
-#securityMap #networkKey button{display:grid;align-items:center;grid-template-columns:28px minmax(155px,24%) 1fr 64px 60px;gap:10px;color:var(--ink);font-size:13px;padding:4px 8px;text-align:left;border:1px solid transparent;font-variant-numeric:tabular-nums}
+#securityMap #networkKey button.leaf{display:grid;align-items:center;grid-template-columns:28px minmax(155px,24%) 1fr 64px 60px;gap:10px;color:var(--ink);font-size:13px;padding:4px 8px;text-align:left;border:1px solid transparent;font-variant-numeric:tabular-nums}
 #networkKey svg,.providerMark{width:28px;height:28px;padding:5px;border-radius:8px;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,white)}
 #networkKey .track{height:12px;border-radius:4px;background:#f0ede7}
 #networkKey .track span{display:block;background:var(--tone);height:100%;border-radius:4px;min-width:2px}
 #networkKey strong,#networkKey small{text-align:right}
 #networkKey small{font-weight:500}
-#networkKey button:hover,#securityMap #networkKey [aria-pressed=true]{background:color-mix(in srgb,var(--tone) 6%,white)}
-#securityMap #networkKey [aria-pressed=true]{border-color:var(--tone)}
+#networkKey button.leaf:hover,#securityMap #networkKey button.leaf[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 6%,white)}
+#securityMap #networkKey button.leaf[aria-pressed=true]{border-color:var(--tone)}
 #networkNote{display:block;margin:7px 8px 0;font-size:12px}
 #mapPreview #networkChart{margin-top:6px;padding-top:5px;flex:none}
 #mapPreview #networkBars{max-height:30dvh;overflow:auto}
 @media(max-width:650px){
   #networkChart #toggleChart{font-size:14px}
   #networkChart #networkMetric button{padding:5px 8px}
-  #securityMap #networkKey button{grid-template-columns:24px 33% minmax(24px,1fr) minmax(26px,auto) 46px;gap:6px;font-size:12px;padding:6px 2px}
+  #securityMap #networkKey button.leaf{grid-template-columns:24px 33% minmax(24px,1fr) minmax(26px,auto) 46px;gap:6px;font-size:12px;padding:6px 2px}
   #networkKey svg,.providerMark{width:24px;height:24px;padding:4px}
   #networkKey .track{height:10px}
   #networkKey small,#networkNote{font-size:11px}
@@ -282,14 +282,14 @@ html:has(#mapPreview[open]){overflow:hidden}
 #networkView svg{width:14px;height:14px;fill:currentColor;margin:0}
 #networkKey:not([data-view=bars]):not(:empty){position:relative;display:block;height:clamp(320px,32vw,420px);margin-top:12px}
 #networkKey[data-view=cloud]{background:#f8f6f0;border-radius:12px}
-#networkChart #networkKey:not([data-view=bars]) button{
+#networkChart #networkKey:not([data-view=bars]) button.leaf{
   display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;
   position:absolute;border:0;overflow:hidden;padding:0;text-align:center;outline-offset:-3px;
   color:white;background:color-mix(in srgb,var(--tone) 79%,#152534);border-radius:8px;
 }
-#networkChart #networkKey[data-view=cloud] button{border-radius:50%}
-#networkChart #networkKey:not([data-view=bars]) button:hover{filter:brightness(1.12)}
-#networkChart #networkKey:not([data-view=bars]) button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #352e27,inset 0 0 0 5px white}
+#networkChart #networkKey[data-view=cloud] button.leaf{border-radius:50%}
+#networkChart #networkKey:not([data-view=bars]) button.leaf:hover{filter:brightness(1.12)}
+#networkChart #networkKey:not([data-view=bars]) button.leaf[aria-pressed=true]{box-shadow:inset 0 0 0 3px #352e27,inset 0 0 0 5px white}
 #networkKey:not([data-view=bars]) .track{display:none}
 #networkKey:not([data-view=bars]) .networkLabel{
   width:90%;font-size:13px;font-weight:650;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;
@@ -317,3 +317,50 @@ html:has(#mapPreview[open]){overflow:hidden}
   #networkChart #networkMetric{order:3;margin:0 auto}
   #securityMap #networkView button{padding:5px 7px;gap:4px}
 }
+
+#typeKey{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#securityMap #typeKey button,#networkKey .networkFamily button.familyTitle{
+  display:flex;align-items:center;gap:6px;line-height:1.2;font-size:12px;
+  color:color-mix(in srgb,var(--family,var(--green)) 72%,#14232d);
+}
+#securityMap #typeKey button{padding:7px 10px;border-radius:20px}
+#securityMap #typeKey button:is(:hover,[aria-pressed=true]){
+  border-color:var(--family,var(--green));background:color-mix(in srgb,var(--family,var(--green)) 11%,white)
+}
+#typeKey button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--family,var(--green))}
+#typeKey svg,#networkKey .familyTitle svg{
+  stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+  background:none;color:inherit;width:16px;height:16px;flex:none;margin:0;padding:0;
+}
+#networkKey.nested:not([data-view=bars]):not(:empty){height:clamp(420px,46vw,580px)}
+.networkFamily{
+  overflow:hidden;min-width:0;border-radius:11px;background:color-mix(in srgb,var(--family) 13%,#fffefa);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--family) 40%,white)
+}
+#networkKey:not([data-view=bars]) .networkFamily{position:absolute}
+#networkKey[data-view=cloud] .networkFamily{border-radius:50%}
+#networkKey .networkFamily button.familyTitle{
+  background:none;border:0;width:100%;padding:0 10px;overflow:hidden;outline-offset:-3px
+}
+#networkKey .familyTitle span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#networkKey .familyTitle.compact span{display:none}
+#networkKey .networkFamily button.familyTitle:hover{text-decoration:underline}
+#networkKey[data-view=cloud] .familyTitle{
+  justify-content:center;align-items:flex-end;width:64%;padding:0 0 2px;margin:auto
+}
+#networkKey.nested[data-view=bars]{gap:8px}
+#networkKey[data-view=bars] .networkFamily{display:grid;gap:2px;padding:5px}
+#networkKey[data-view=bars] .familyTitle{height:28px}
+@media(max-width:650px){
+  #networkKey.nested:not([data-view=bars]):not(:empty){height:520px}
+  #securityMap #typeKey button{padding:6px 8px;gap:4px}
+}
+
+#networkKey [data-size=mark]>:not(svg,.providerMark),
+#networkKey :is([data-size=tall],[data-size=wide])>:not(.networkLabel){display:none}
+#networkKey [data-size=mark] :is(svg,.providerMark){width:21px;height:21px;padding:2px}
+#networkKey:not([data-view=bars]) :is([data-size=tall],[data-size=wide]) .networkLabel{
+  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  width:auto;max-width:92%;max-height:92%;font-size:11px
+}
+#networkKey [data-size=tall] .networkLabel{writing-mode:vertical-rl;transform:rotate(180deg)}

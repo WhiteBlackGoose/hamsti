@@ -69,7 +69,7 @@ const trafficMap=(()=>{
 
   // Pack largest first, trying tangent positions around existing circles.
   // Using sqrt for the radius keeps area proportional to traffic.
-  function bubbleCloud(weights,w,h){
+  function pack(weights,w,h){
     const placed=[],angles=Array.from({length:36},(_,i)=>[Math.cos(i*Math.PI/18),Math.sin(i*Math.PI/18)])
     let left=0,right=0,top=0,bottom=0
     for(const n of weights){
@@ -91,8 +91,33 @@ const trafficMap=(()=>{
       top=Math.min(top,y-r)
       bottom=Math.max(bottom,y+r)
     }
-    const scale=Math.min(w/(right-left),h/(bottom-top))
-    return placed.map(({x,y,r})=>[w/2+(x-r-(left+right)/2)*scale,h/2+(y-r-(top+bottom)/2)*scale,2*r*scale,2*r*scale])
+    for(const circle of placed){
+      circle.x-=(left+right)/2
+      circle.y-=(top+bottom)/2
+    }
+    return {placed,width:right-left,height:bottom-top}
+  }
+  function bubbleCloud(weights,w,h){
+    const cloud=pack(weights,w,h)
+    const scale=Math.min(w/cloud.width,h/cloud.height)
+    return cloud.placed.map(({x,y,r})=>[w/2+(x-r)*scale,h/2+(y-r)*scale,2*r*scale,2*r*scale])
+  }
+
+  // Pack children first in common radius units. Enclose each cloud in a
+  // parent circle, then pack the parents without rescaling individual clouds.
+  function enclose(weights){
+    let circles
+    if(weights.length<=pageSize){
+      circles=pack(weights,1,1).placed
+    }else{
+      // Bound the tangent search even for large provider lists.
+      const chunks=[],step=Math.ceil(weights.length/pageSize)
+      for(let i=0;i<weights.length;i+=step)chunks.push(enclose(weights.slice(i,i+step)))
+      const centers=pack(chunks.map(c=>c.radius**2),1,1).placed
+      circles=chunks.flatMap(({circles},i)=>circles.map(({x,y,r})=>({x:x+centers[i].x,y:y+centers[i].y,r})))
+    }
+    const radius=circles.reduce((max,c)=>Math.max(max,Math.hypot(c.x,c.y)+c.r),0)
+    return {circles,radius}
   }
 
   const styles=el('networkView').querySelectorAll('button')
@@ -110,20 +135,54 @@ const trafficMap=(()=>{
   }
   el('plotPrev').onclick=()=>{plotPage--;chart()}
   el('plotNext').onclick=()=>{plotPage++;chart()}
+  const weight=button=>Number(button.dataset.weight)
+  function position(button,[x,y,width,height],padding=4){
+    const short=Math.min(width,height)
+    const gap=Math.min(padding,short*.08)
+    Object.assign(button.style,{left:(x+gap/2)+'px',top:(y+gap/2)+'px',width:(width-gap)+'px',height:(height-gap)+'px'})
+    return [width-gap,height-gap]
+  }
+  function layoutLeaf(button,box){
+    const [width,height]=position(button,box)
+    const space=Math.min(height,width*1.25),short=Math.min(width,height)
+    if(space>=58)button.dataset.size=space>=149?'large':space>=116?'medium':'small'
+    else if(short>=16&&Math.max(width,height)>=70)button.dataset.size=width>height?'wide':'tall'
+    else button.dataset.size=short>=30?'mark':short>=15?'tiny':'dot'
+    button.querySelector('strong').textContent=width<100&&weight(button)>=1000?compact.format(weight(button)):fmt(weight(button))
+  }
   function layoutPlot(){
     if(view==='bars')return
-    const buttons=[...keyArea.children],w=keyArea.clientWidth,h=keyArea.clientHeight
-    if(!buttons.length||!w||!h)return
-    const positions=(view==='tree'?treemap:bubbleCloud)(buttons.map(b=>Number(b.dataset.weight)),w,h)
-    buttons.forEach((button,i)=>{
-      const [x,y,width,height]=positions[i]
-      const short=Math.min(width,height)
-      const gap=Math.min(4,short*.08)
-      Object.assign(button.style,{left:(x+gap/2)+'px',top:(y+gap/2)+'px',width:(width-gap)+'px',height:(height-gap)+'px'})
-      const space=Math.min(height,width*1.25)
-      button.dataset.size=space>=149?'large':space>=116?'medium':space>=66?'small':short>=15?'tiny':'dot'
-      const n=Number(button.dataset.weight)
-      button.querySelector('strong').textContent=width<100&&n>=1000?compact.format(n):fmt(n)
+    const items=[...keyArea.children],w=keyArea.clientWidth,h=keyArea.clientHeight
+    if(!items.length||!w||!h)return
+    const cloud=view==='cloud'
+    const layout=cloud?bubbleCloud:treemap
+    if(groupBy.value!=='nested'){
+      const boxes=layout(items.map(weight),w,h)
+      items.forEach((button,i)=>layoutLeaf(button,boxes[i]))
+      return
+    }
+    const leaves=items.map(group=>[...group.querySelectorAll('.leaf')])
+    const packs=cloud?leaves.map(buttons=>enclose(buttons.map(weight))):[]
+    const outer=layout(cloud?packs.map(p=>p.radius**2):items.map(weight),w,h)
+    items.forEach((group,i)=>{
+      const [width,height]=position(group,outer[i],7)
+      const title=group.firstElementChild
+      const head=cloud?width*.14:Math.min(30,height*.28)
+      title.hidden=head<15||width<55
+      title.classList.toggle('compact',width<(cloud?225:128))
+      title.style.height=head+'px'
+      const buttons=leaves[i]
+      if(cloud){
+        const {circles,radius}=packs[i]
+        const scale=width*.412/radius
+        circles.forEach(({x,y,r},j)=>layoutLeaf(buttons[j],[
+          width*.5+(x-r)*scale,height*.56+(y-r)*scale,2*r*scale,2*r*scale]))
+      }else{
+        const pad=Math.min(4,width*.04,height*.04)
+        const top=title.hidden?pad:head
+        const boxes=treemap(buttons.map(weight),width-pad*2,height-top-pad)
+        boxes.forEach(([x,y,w,h],j)=>layoutLeaf(buttons[j],[x+pad,y+top,w,h]))
+      }
     })
   }
   new ResizeObserver(layoutPlot).observe(keyArea)
@@ -152,6 +211,10 @@ const trafficMap=(()=>{
   // A named service is stronger evidence than an ASN or a broad range list.
   // Keep one primary provider per IP. The list view retains every match.
   function groupsFor(n,mode){
+    if(mode==='nested'){
+      const [provider]=groupsFor(n,'provider')
+      return groupsFor(n,'type').map(type=>type+'|'+provider)
+    }
     if(mode==='type')return n.matches.length?n.matches.map(m=>m.type):['none']
     if(mode==='list')return n.matches.length?n.matches.map(m=>m.label):['No list match']
     const asn=n.asn?'AS'+n.asn:''
@@ -184,18 +247,39 @@ const trafficMap=(()=>{
     return [mark,color]
   }
 
+  let focusedFamily=''
+  const typeKey=el('typeKey')
+  function chooseNetwork(value){
+    networkType.value=value
+    networkType.onchange()
+  }
+  function familyButton(type,count,unit,heading=false){
+    const [label,color]=categories[type]
+    const button=node('button',icon(type),heading?'familyTitle':'')
+    button.append(node('span',label),node('b',fmt(count)))
+    button.style.setProperty('--family',color)
+    button.dataset.family=type
+    button.setAttribute('aria-pressed',String(focusedFamily===type))
+    button.setAttribute('aria-label',label+', '+amount(count,unit))
+    button.title=label+', '+amount(count,unit)+' · '+(focusedFamily===type?'Show all types':'Focus on this type')
+    button.onclick=()=>chooseNetwork(focusedFamily===type?'':type)
+    return button
+  }
+
   // Keep the denominator stable when a chart selection filters the map.
   function chart(){
     const area=view!=='bars'
     keyArea.dataset.view=view
     for(const btn of styles)btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
     const mode=groupBy.value,counts=new Map(),types=new Map()
+    const nested=mode==='nested'
+    keyArea.classList.toggle('nested',nested)
     let sum=0
     for(const row of allSources){
       if(!row.network)continue
       const weight=byVolume?row.count:1
       sum+=weight
-      if(mode==='list'||mode==='provider'){
+      if(mode==='list'||mode==='provider'||nested){
         for(const m of row.network.matches){
           if(m.id!=='aws'&&m.id!=='cloud')types.set(m.label,m.type)
         }
@@ -205,27 +289,52 @@ const trafficMap=(()=>{
     const unit=byVolume?(requestsMode?'request':'event'):'IP'
     text('byVolume',requestsMode?'Requests':'Events')
     const basis=byVolume?amount(sum,unit)+' with a recorded IP':fmt(sum)+' unique '+(sum===1?'IP':'IPs')
-    const notes={provider:'Named service when available, otherwise the network operator.',type:'Types can overlap.',list:'One IP can match multiple lists.',asn:'Grouped by network number and operator.'}
+    const notes={nested:'An IP can appear in several types. Select a type to enlarge it.',provider:'Named service when available, otherwise the network operator.',type:'Types can overlap.',list:'One IP can match multiple lists.',asn:'Grouped by network number and operator.'}
     text('networkNote',sum?basis+' · '+notes[mode]+' Select a '+({bars:'bar',tree:'tile',cloud:'bubble'})[view]+' to filter the map.':'No IPs for these filters.')
     const selected=networkType.value
-    const entries=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([name,count])=>({
-      value:mode==='type'?name:'group:'+name,label:mode==='type'?categories[name][0]:name,count
-    }))
+    const entries=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([name,count])=>{
+      const split=nested?name.indexOf('|'):-1
+      const family=nested?name.slice(0,split):''
+      const label=mode==='type'?categories[name][0]:name.slice(split+1)
+      return {value:mode==='type'?name:'group:'+name,label,count,family}
+    })
+    let families=[]
+    typeKey.hidden=!nested||!entries.length
+    typeKey.replaceChildren()
+    if(nested){
+      const byType=new Map()
+      for(const entry of entries){
+        if(!byType.has(entry.family))byType.set(entry.family,{type:entry.family,count:0,items:[]})
+        const group=byType.get(entry.family)
+        group.items.push(entry)
+        group.count+=entry.count
+      }
+      families=[...byType.values()].sort((a,b)=>b.count-a.count)
+      const all=node('button','All types')
+      all.setAttribute('aria-pressed',String(!focusedFamily&&!selected))
+      all.onclick=()=>chooseNetwork('')
+      typeKey.append(all)
+      for(const {type,count} of families){
+        typeKey.append(familyButton(type,count,unit))
+      }
+    }
     named.label=groupBy.selectedOptions[0].text
     named.hidden=mode==='type'||!entries.length
     named.replaceChildren()
     if(!named.hidden){
-      for(const {label,value} of entries)named.append(new Option(label,value))
+      for(const {label,value,family} of entries){
+        named.append(new Option(family?categories[family][0]+' · '+label:label,value))
+      }
       networkType.value=selected
     }
     const focus=document.activeElement?.dataset.category
     const fragment=document.createDocumentFragment()
     let focused
     const cutoff=10
-    more.hidden=area||entries.length<=cutoff
+    more.hidden=area||nested||entries.length<=cutoff
     more.textContent=expanded?'Show top '+cutoff:'Show all '+fmt(entries.length)
     more.setAttribute('aria-expanded',String(expanded))
-    const lastPage=Math.max(0,Math.ceil(entries.length/pageSize)-1)
+    const lastPage=nested?0:Math.max(0,Math.ceil(entries.length/pageSize)-1)
     plotPage=clamp(plotPage,0,lastPage)
     const start=plotPage*pageSize,end=Math.min(entries.length,start+pageSize)
     el('plotFoot').hidden=!area||!entries.length
@@ -235,39 +344,54 @@ const trafficMap=(()=>{
     text('plotRange',(start+1)+'–'+end+' of '+fmt(entries.length))
     let active
     const readout=button=>text('plotReadout',button?.title||'')
-    const visible=area?entries.slice(start,end):entries
-    for(const [index,{value,label,count}] of visible.entries()){
-      if(!area&&!expanded&&index>=cutoff&&value!==selected)continue
+    function leaf({value,label,count,family},index){
+      const path=family?categories[family][0]+' · '+label:label
       const type=mode==='type'?value:types.get(label)
       const [glyph,color]=groupIcon(label,type)
       const percent=count/sum*100
       const share=percent<.1?'<0.1%':fmt(Math.round(percent*10)/10)+'%'
-      const button=node('button',glyph)
+      const button=node('button',glyph,'leaf')
       button.dataset.category=value
       button.dataset.weight=count
-      button.style.setProperty('--tone',color)
+      const shade=family?'color-mix(in srgb,'+categories[family][1]+' '+(85-index%4*10)+'%,'+color+')':color
+      button.style.setProperty('--tone',shade)
       const fill=node('span')
       fill.style.width=percent+'%'
       button.append(node('span',label,'networkLabel'),node('span',fill,'track'),node('strong',fmt(count)),node('small',share))
       button.setAttribute('aria-pressed',String(selected===value))
-      button.title=label+', '+amount(count,unit)+', '+share
+      button.title=path+', '+amount(count,unit)+', '+share
       button.setAttribute('aria-label',button.title)
       if(area){
         if(value===selected)active=button
         button.onpointerenter=button.onfocus=()=>readout(button)
-        button.onpointerleave=button.onblur=()=>readout(active||keyArea.firstElementChild)
+        button.onpointerleave=button.onblur=()=>readout(active||keyArea.querySelector('.leaf'))
       }
-      button.onclick=()=>{
-        networkType.value=networkType.value===value?'':value
-        networkType.onchange()
-      }
+      button.onclick=()=>chooseNetwork(networkType.value===value?focusedFamily:value)
       if(value===focus)focused=button
-      fragment.append(button)
+      return button
+    }
+    if(nested){
+      for(const {type,count,items} of families){
+        if(focusedFamily&&focusedFamily!==type)continue
+        const group=node('div',familyButton(type,count,unit,true),'networkFamily')
+        group.style.setProperty('--family',categories[type][1])
+        group.dataset.weight=count
+        group.setAttribute('role','group')
+        group.setAttribute('aria-label',categories[type][0])
+        items.forEach((entry,index)=>group.append(leaf(entry,index)))
+        fragment.append(group)
+      }
+    }else{
+      const visible=area?entries.slice(start,end):entries
+      for(const [index,entry] of visible.entries()){
+        if(!area&&!expanded&&index>=cutoff&&entry.value!==selected)continue
+        fragment.append(leaf(entry,index))
+      }
     }
     keyArea.replaceChildren(fragment)
     if(area){
       layoutPlot()
-      readout(active||keyArea.firstElementChild)
+      readout(active||keyArea.querySelector('.leaf'))
     }
     focused?.focus({preventScroll:true})
   }
@@ -305,7 +429,7 @@ const trafficMap=(()=>{
       requestsMode=requests
       signature=undefined
       sources=allSources=[]
-      networkType.value=''
+      networkType.value=focusedFamily=''
       chart()
       cx=0;cy=-5;zoom=1
       el('mapTitle').replaceChildren(requests?'Requests':'Security',node('span',requests?' by IP':' events by IP'))
@@ -330,7 +454,12 @@ const trafficMap=(()=>{
   }
 
   networkType.onchange=()=>{
-    if(networkType.value&&!networkType.value.startsWith('group:'))groupBy.value='type'
+    const value=networkType.value
+    if(!value)focusedFamily=''
+    else if(!value.startsWith('group:')){
+      if(groupBy.value==='nested')focusedFamily=value
+      else groupBy.value='type'
+    }else if(!value.startsWith('group:'+focusedFamily+'|'))focusedFamily=''
     selection=null
     limit=25
     list.scrollTop=0
@@ -340,13 +469,14 @@ const trafficMap=(()=>{
     allSources=input
     let type=networkType.value
     const group=type.startsWith('group:')?type.slice(6):type
-    let rows=!type?input:input.filter(r=>r.network&&groupsFor(r.network,groupBy.value).includes(group))
+    const mode=type.startsWith('group:')?groupBy.value:'type'
+    let rows=!type?input:input.filter(r=>r.network&&groupsFor(r.network,mode).includes(group))
     if(type.startsWith('group:')&&!rows.length){
-      type=networkType.value=''
+      type=networkType.value=focusedFamily=''
       rows=input
     }
     const period=el('range').selectedOptions[0]
-    const key=JSON.stringify([groupBy.value,type,period.value,filters.get('minute'),input])
+    const key=JSON.stringify([groupBy.value,focusedFamily,type,period.value,filters.get('minute'),input])
     const unknown=total(rows.filter(r=>!located(r)))
     const count=rows.filter(r=>r.source!=='Multiple').length
     const summary=[]
@@ -494,7 +624,8 @@ const trafficMap=(()=>{
         summary.push(fmt(count-bad)+' good',fmt(bad)+' bad')
       }
       const types=new Set(rows.flatMap(r=>r.network?.matches.map(m=>m.type)??[]))
-      const type=(groupBy.value==='type'&&networkType.value)||Object.keys(categories).find(t=>types.has(t))
+      const nestedType=groupBy.value==='nested'&&networkType.value.startsWith('group:')&&networkType.value.slice(6).split('|')[0]
+      const type=focusedFamily||nestedType||(groupBy.value==='type'&&networkType.value)||Object.keys(categories).find(t=>types.has(t))
       if(type&&type!=='none'){
         const badge=icon(type)
         badge.style.backgroundColor=categories[type][1]
@@ -640,5 +771,5 @@ const trafficMap=(()=>{
     e.preventDefault()
   }
   new ResizeObserver(redraw).observe(world)
-  return {load,update,clearSelection:()=>{networkType.value='';select(null)}}
+  return {load,update,clearSelection:()=>{networkType.value=focusedFamily='';select(null)}}
 })()

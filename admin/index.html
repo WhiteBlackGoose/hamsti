@@ -113,6 +113,7 @@
         <div class="bar breakdownHead">
           <button id="toggleChart" aria-expanded="true" aria-controls="networkBars">Network breakdown</button>
           <select id="groupBy" aria-label="Group network chart by">
+            <option value="nested">Type → Provider</option>
             <option value="provider">Providers</option>
             <option value="type">Network types</option>
             <option value="list">Matched lists</option>
@@ -129,6 +130,7 @@
           </div>
         </div>
         <div id="networkBars">
+          <div id="typeKey" role="group" aria-label="Focus on a network type" hidden></div>
           <div id="networkKey" role="group" aria-label="Filter map by network"></div>
           <div class="bar" id="plotFoot">
             <span id="plotReadout"></span>
