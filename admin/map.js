@@ -6,7 +6,23 @@ const trafficMap=(()=>{
   const preview=el('mapPreview'),expand=el('expandMap'),panel=el('securityMap')
   const toggle=el('toggleSources'),sidebar=el('mapSources')
   const networkType=el('networkType')
-  const symbols={Tor:'T',Bot:'B',Fetcher:'F',Scanner:'S',Reported:'!',Relay:'R',VPN:'V',Proxy:'P',Hosting:'H'}
+  const categories={
+    Tor:['Tor exits','#7850aa','M9 2l3 4 3-4M12 6C10 9 4 10 4 15a8 7 0 0 0 16 0c0-5-6-6-8-9Zm0 1c-5 7-5 10 0 15m0-15c5 7 5 10 0 15'],
+    Bot:['Bots','#08796c','M12 7V3m-2 0h4M6 7h12q2 0 2 2v9q0 2-2 2H6q-2 0-2-2V9q0-2 2-2ZM2 12v4m20-4v4M9 12v2m6-2v2m-5 3h4'],
+    Fetcher:['AI fetchers','#276788','M10 3c0 6 3 9 8 9-5 0-8 3-8 9 0-6-3-9-8-9 5 0 8-3 8-9Zm9-1v6m-3-3h6m-3 11v5m-2.5-2.5h5'],
+    Scanner:['Scanners','#b85b19','M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m-1-4h20M7 8v1m5-1v1m5-1v1M7 15v1m5-1v1m5-1v1'],
+    Reported:['Reported IPs','#b43c33','M10 4q2-3 4 0l8 14q1 2-2 2H4q-3 0-2-2ZM12 9v4m0 3v.4'],
+    Relay:['Private relays','#4857ac','M12 12a2 2 0 1 1 0-.1ZM8 7a7 7 0 0 0 0 10M16 7a7 7 0 0 1 0 10M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16'],
+    VPN:['Possible VPNs','#5464ae','M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6ZM12 12a2 2 0 1 1 .01 0v3'],
+    Proxy:['Proxies','#96632a','M3 7h18l-4-4m4 14H3l4 4M10 12h4'],
+    Hosting:['Hosting','#347496','M5 3h14q2 0 2 2v4q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm0 10h14q2 0 2 2v4q0 2-2 2H5q-2 0-2-2v-4q0-2 2-2ZM7 7h1m-1 10h1m4-10h5m-5 10h5'],
+    none:['No list match','#79766f','M22 12a10 10 0 1 1 0-.1ZM2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20Z']
+  }
+  function icon(type){
+    const root=svg('svg',{viewBox:'0 0 24 24','aria-hidden':true})
+    root.append(svg('path',{d:categories[type][2]}))
+    return root
+  }
   const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
   const total=rows=>rows.reduce((n,r)=>n+r.count,0)
   const failures=rows=>rows.reduce((n,r)=>n+r.bad,0)
@@ -19,6 +35,60 @@ const trafficMap=(()=>{
   const px=x=>(x-cx)*scale+width/2
   const py=y=>(y-cy)*scale+height/2
 
+  const chartToggle=el('toggleChart'),chartBars=el('networkBars'),keyArea=el('networkKey')
+  let byVolume=false,inlineOpen=true
+  function showChart(open){
+    chartToggle.setAttribute('aria-expanded',String(open))
+    chartBars.hidden=el('networkMetric').hidden=!open
+  }
+  chartToggle.onclick=()=>showChart(chartBars.hidden)
+  for(const id of ['byIP','byVolume'])el(id).onclick=()=>{
+    byVolume=id==='byVolume'
+    el('byVolume').setAttribute('aria-pressed',String(byVolume))
+    el('byIP').setAttribute('aria-pressed',String(!byVolume))
+    chart()
+  }
+  // Use the entire filtered report as the denominator, even when a bar is
+  // selected. Multiple providers can label the same IP in the same category.
+  function chart(){
+    const counts=new Map()
+    let sum=0
+    for(const row of allSources){
+      if(!row.network)continue
+      const weight=byVolume?row.count:1
+      sum+=weight
+      const types=new Set(row.network.matches.map(m=>m.type))
+      if(!types.size)types.add('none')
+      for(const type of types)counts.set(type,(counts.get(type)||0)+weight)
+    }
+    const unit=byVolume?(requestsMode?'request':'event'):'IP'
+    text('byVolume',requestsMode?'Requests':'Events')
+    const basis=byVolume?amount(sum,unit)+' with a recorded IP':fmt(sum)+' unique '+(sum===1?'IP':'IPs')
+    text('networkNote',sum?basis+' · Categories can overlap. Select a bar to filter the map.':'No IPs for these filters.')
+    const focus=document.activeElement?.dataset.category
+    const fragment=document.createDocumentFragment()
+    for(const [type,count] of [...counts].sort((a,b)=>b[1]-a[1])){
+      const [label,color]=categories[type]
+      const percent=count/sum*100
+      const share=percent<.1?'<0.1%':fmt(Math.round(percent*10)/10)+'%'
+      const button=node('button',icon(type))
+      button.dataset.category=type
+      button.style.setProperty('--tone',color)
+      const fill=node('span')
+      fill.style.width=percent+'%'
+      button.append(node('span',label),node('span',fill,'track'),node('strong',fmt(count)),node('small',share))
+      button.setAttribute('aria-pressed',String(networkType.value===type))
+      button.setAttribute('aria-label',label+', '+amount(count,unit)+', '+share)
+      button.onclick=()=>{
+        networkType.value=networkType.value===type?'':type
+        networkType.onchange()
+      }
+      fragment.append(button)
+    }
+    keyArea.replaceChildren(fragment)
+    if(focus)keyArea.querySelector('[data-category="'+focus+'"]')?.focus({preventScroll:true})
+  }
+
   // Keep the live map, filters and camera intact across both layouts.
   function showSources(show){
     sidebar.hidden=!show
@@ -28,6 +98,8 @@ const trafficMap=(()=>{
   toggle.onclick=()=>showSources(sidebar.hidden)
   expand.onclick=()=>{
     if(preview.open)return preview.close()
+    inlineOpen=!chartBars.hidden
+    showChart(false)
     preview.append(panel)
     toggle.hidden=false
     showSources(!!selection)
@@ -37,6 +109,7 @@ const trafficMap=(()=>{
   }
   preview.onclose=()=>{
     preview.before(panel)
+    showChart(inlineOpen)
     toggle.hidden=true
     showSources(true)
     expand.textContent='Expand map'
@@ -49,6 +122,7 @@ const trafficMap=(()=>{
       signature=undefined
       sources=allSources=[]
       networkType.value=''
+      chart()
       cx=0;cy=-5;zoom=1
       el('mapTitle').replaceChildren(requests?'Requests':'Security',node('span',requests?' by IP':' events by IP'))
       el('requestOptions').hidden=el('requestLegend').hidden=!requests
@@ -82,7 +156,7 @@ const trafficMap=(()=>{
     const type=networkType.value
     const rows=!type?input:input.filter(r=>r.network&&(type==='none'?!r.network.matches.length:r.network.matches.some(m=>m.type===type)))
     const period=el('range').selectedOptions[0]
-    const key=JSON.stringify([type,period.value,filters.get('minute'),rows])
+    const key=JSON.stringify([type,period.value,filters.get('minute'),input])
     const unknown=total(rows.filter(r=>!located(r)))
     const count=rows.filter(r=>r.source!=='Multiple').length
     const summary=[]
@@ -98,21 +172,7 @@ const trafficMap=(()=>{
     if(key===signature)return
     signature=key
     sources=rows
-    const keyArea=el('networkKey')
-    keyArea.replaceChildren()
-    for(const [name,symbol] of Object.entries(symbols)){
-      const n=input.filter(r=>r.network?.matches.some(m=>m.type===name)).length
-      if(!n)continue
-      const button=node('button',node('b',symbol))
-      button.append(name+' · '+fmt(n))
-      button.title=amount(n,'IP')+' in matching ranges. Filter map only.'
-      button.setAttribute('aria-pressed',String(type===name))
-      button.onclick=()=>{
-        networkType.value=type===name?'':name
-        networkType.onchange()
-      }
-      keyArea.append(button)
-    }
+    chart()
     el('unmapped').hidden=!unknown
     text('unmapped',fmt(unknown)+' unmapped')
     if(selection&&!rows.some(matches))selection=null
@@ -244,8 +304,12 @@ const trafficMap=(()=>{
         summary.push(fmt(count-bad)+' good',fmt(bad)+' bad')
       }
       const types=new Set(rows.flatMap(r=>r.network?.matches.map(m=>m.type)??[]))
-      const type=networkType.value||Object.keys(symbols).find(t=>types.has(t))
-      if(symbols[type])button.dataset.symbol=symbols[type]
+      const type=networkType.value||Object.keys(categories).find(t=>types.has(t))
+      if(type&&type!=='none'){
+        const badge=icon(type)
+        badge.style.backgroundColor=categories[type][1]
+        button.append(badge)
+      }
       const labels=new Set(rows.flatMap(networkLabels))
       button.title=[...summary,...labels,...new Set(rows.slice(0,3).map(r=>r.location)),networkName(rows[0])].filter(Boolean).join(' · ')
       button.setAttribute('aria-label',button.title)

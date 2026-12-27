@@ -103,12 +103,24 @@
           <div id="sourceList"></div>
         </div>
       </div>
-      <div id="networkKey" aria-label="Network types on this map"></div>
       <div class="bar mapLegend">
         <small id="mapHint">Numbers show events. Select a marker to see its IPs. Zoom to separate nearby locations.</small>
         <small id="requestLegend" hidden><b class="good">Good</b> · <b class="mixed">Mixed</b> · <b class="warn">Bad</b> includes HTTP errors, dropped requests and rejected socket actions.</small>
         <small><button class="networkSources">IP data sources</button> · <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a> · <a href="https://db-ip.com/" rel="noreferrer">DB-IP</a></small>
       </div>
+      <section id="networkChart" aria-label="Network breakdown">
+        <div class="bar breakdownHead">
+          <button id="toggleChart" aria-expanded="true" aria-controls="networkBars">Network breakdown</button>
+          <div class="bar" id="networkMetric" role="group" aria-label="Measure by">
+            <button aria-pressed="true" id="byIP">Unique IPs</button>
+            <button aria-pressed="false" id="byVolume">Events</button>
+          </div>
+        </div>
+        <div id="networkBars">
+          <div id="networkKey" role="group" aria-label="Filter map by network"></div>
+          <small id="networkNote"></small>
+        </div>
+      </section>
     </section>
     <dialog id="mapPreview" aria-labelledby="mapTitle"></dialog>
     <div id="actionStatus" role="status"></div>
