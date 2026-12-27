@@ -3,6 +3,8 @@
 const securityMap=(()=>{
   const world=el('world'),canvas=world.querySelector('canvas'),ctx=canvas.getContext('2d')
   const markers=el('markers'),list=el('sourceList')
+  const preview=el('mapPreview'),expand=el('expandMap'),panel=el('securityMap')
+  const toggle=el('toggleSources'),sidebar=el('mapSources')
   const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
   const total=rows=>rows.reduce((n,r)=>n+r.count,0)
   const amount=(n,unit)=>fmt(n)+' '+unit+(n===1?'':'s')
@@ -12,6 +14,30 @@ const securityMap=(()=>{
   let width,height,scale,cx=0,cy=-5,zoom=1,frame,drag
   const px=x=>(x-cx)*scale+width/2
   const py=y=>(y-cy)*scale+height/2
+
+  // Keep the live map, filters and camera intact across both layouts.
+  function showSources(show){
+    sidebar.hidden=!show
+    toggle.textContent=show?'Hide IPs':'Show IPs'
+    toggle.setAttribute('aria-expanded',String(show))
+  }
+  toggle.onclick=()=>showSources(sidebar.hidden)
+  expand.onclick=()=>{
+    if(preview.open)return preview.close()
+    preview.append(panel)
+    toggle.hidden=false
+    showSources(!!selection)
+    expand.textContent='Close map'
+    preview.showModal()
+    expand.focus({preventScroll:true})
+  }
+  preview.onclose=()=>{
+    preview.before(panel)
+    toggle.hidden=true
+    showSources(true)
+    expand.textContent='Expand map'
+    if(!panel.hidden)expand.focus({preventScroll:true})
+  }
 
   async function load(){
     redraw()
@@ -48,6 +74,7 @@ const securityMap=(()=>{
   const matches=r=>!selection||(selection==='unmapped'?!located(r):selection.has(r.source))
   function select(group){
     selection=group
+    if(group)showSources(true)
     limit=25
     list.scrollTop=0
     renderSources()
@@ -82,6 +109,7 @@ const securityMap=(()=>{
       if(row.source!=='Multiple'){
         const requests=node('button','All requests')
         requests.onclick=()=>{
+          if(preview.open)preview.close()
           queryRequests(new URLSearchParams({ip:row.source,all:'1'}))
           form.scrollIntoView({block:'nearest'})
         }
@@ -98,19 +126,38 @@ const securityMap=(()=>{
     list.scrollTop=scroll
   }
 
-  // Group overlapping markers in screen space, keeping the busiest IP as
-  // the anchor. IPs at identical coordinates stay individually inspectable.
+  // Keep nearby cities separate by nudging colliding bubbles a short distance.
+  // A leader line points back to the original projected coordinates.
+  function place(groups,ax,ay){
+    let nearest,distance=Infinity
+    for(const g of groups){
+      const d=(ax-g.ax)**2+(ay-g.ay)**2
+      if(d<distance){nearest=g;distance=d}
+    }
+    if(distance<6**2)return nearest
+    const angle=nearest?Math.atan2(ay-nearest.y,ax-nearest.x):0
+    for(let offset=0;offset<=36;offset+=6){
+      const steps=offset?16:1
+      for(let i=0;i<steps;i++){
+        const a=angle+Math.PI*2*i/steps
+        const x=clamp(ax+Math.cos(a)*offset,18,width-18)
+        const y=clamp(ay+Math.sin(a)*offset,18,height-18)
+        if(groups.some(g=>(x-g.x)**2+(y-g.y)**2<32**2))continue
+        const group={x,y,ax,ay,rows:[],count:0}
+        groups.push(group)
+        return group
+      }
+    }
+    // At high density, keep every number legible until the next zoom.
+    return nearest
+  }
   function clusters(){
     const groups=[]
     for(const row of sources){
       if(!located(row))continue
       const x=px(row.lon),y=py(-row.lat)
       if(x<0||y<0||x>width||y>height)continue
-      let g=groups.find(g=>(x-g.x)**2+(y-g.y)**2<48**2)
-      if(!g){
-        g={x,y,rows:[],count:0}
-        groups.push(g)
-      }
+      const g=place(groups,x,y)
       g.rows.push(row)
       g.count+=row.count
     }
@@ -118,9 +165,20 @@ const securityMap=(()=>{
   }
   function drawMarkers(groups){
     const fragment=document.createDocumentFragment()
-    for(const {x,y,count,rows} of groups){
+    for(const {x,y,ax,ay,count,rows} of groups){
       const button=node('button',count>=1000?compact.format(count):fmt(count),'pin')
-      const size=Math.min(46,27+Math.log2(count)*3)
+      const size=count>=100?31:count>=10?27:23
+      if(Math.hypot(x-ax,y-ay)>size/2){
+        ctx.strokeStyle=ctx.fillStyle='#83432b'
+        ctx.lineWidth=1.2
+        ctx.beginPath()
+        ctx.moveTo(ax,ay)
+        ctx.lineTo(x,y)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(ax,ay,2,0,Math.PI*2)
+        ctx.fill()
+      }
       button.style.width=size+'px'
       button.style.left=x+'px'
       button.style.top=y+'px'
@@ -129,7 +187,7 @@ const securityMap=(()=>{
       button.setAttribute('aria-pressed',String(!!selection&&rows.some(matches)))
       button.onclick=()=>{
         select(new Set(rows.map(r=>r.source)))
-        if(innerWidth<801)el('sourceTitle').scrollIntoView({block:'nearest'})
+        if(!preview.open&&innerWidth<801)el('sourceTitle').scrollIntoView({block:'nearest'})
       }
       fragment.append(button)
     }
@@ -148,7 +206,7 @@ const securityMap=(()=>{
     }
     ctx.restore()
     // Reserve room around markers before fitting country labels.
-    const taken=groups.map(g=>({x:g.x,y:g.y,r:25,h:25}))
+    const taken=groups.map(g=>({x:g.x,y:g.y,r:17,h:17}))
     ctx.font='500 11px system-ui'
     ctx.textAlign='center'
     ctx.textBaseline='middle'
@@ -167,7 +225,7 @@ const securityMap=(()=>{
     if(zoom>=2){
       for(const {rows,x,y} of groups){
         const places=new Set(rows.map(r=>r.location))
-        if(places.size===1)label(rows[0].location.split(',')[0],x,y+37)
+        if(places.size===1)label(rows[0].location.split(',')[0],x,y+29)
       }
     }
     ctx.fillStyle='#566b61'
@@ -221,23 +279,38 @@ const securityMap=(()=>{
   el('unmapped').onclick=()=>select('unmapped')
   el('showAll').onclick=()=>select(null)
   world.onwheel=e=>{
-    if(!e.ctrlKey&&!e.metaKey)return
+    if(!preview.open&&!e.ctrlKey&&!e.metaKey)return
     e.preventDefault()
     const box=world.getBoundingClientRect()
     magnify(e.deltaY<0?1.25:.8,e.clientX-box.left,e.clientY-box.top)
   }
+  const pointers=new Map()
+  function gesture(){
+    const [a,b=a]=pointers.values()
+    if(!a)return null
+    const box=world.getBoundingClientRect()
+    return {x:(a.clientX+b.clientX)/2-box.left,y:(a.clientY+b.clientY)/2-box.top,
+      distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
+  }
   world.onpointerdown=e=>{
-    if(!e.isPrimary||e.button!==0||e.target.closest('button'))return
+    if(e.button!==0||e.target.closest('button')||pointers.size>=2)return
     world.setPointerCapture(e.pointerId)
-    drag={x:e.clientX,y:e.clientY,cx,cy}
+    pointers.set(e.pointerId,e)
+    drag=gesture()
   }
   world.onpointermove=e=>{
-    if(!drag||!world.hasPointerCapture(e.pointerId))return
-    cx=drag.cx-(e.clientX-drag.x)/scale
-    cy=drag.cy-(e.clientY-drag.y)/scale
-    redraw()
+    if(!pointers.has(e.pointerId))return
+    pointers.set(e.pointerId,e)
+    const next=gesture()
+    cx-=(next.x-drag.x)/scale
+    cy-=(next.y-drag.y)/scale
+    magnify(next.distance/drag.distance,next.x,next.y)
+    drag=next
   }
-  world.onlostpointercapture=()=>drag=null
+  world.onlostpointercapture=e=>{
+    pointers.delete(e.pointerId)
+    drag=gesture()
+  }
   world.onkeydown=e=>{
     const pan={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
     if(pan){cx+=pan[0]*80/scale;cy+=pan[1]*80/scale;redraw()}

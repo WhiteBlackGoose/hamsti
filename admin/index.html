@@ -49,9 +49,11 @@
     </nav>
     <section id="securityMap" aria-labelledby="mapTitle" hidden>
       <div class="bar mapHeading">
-        <h2 id="mapTitle">Security events by IP</h2>
+        <h2 id="mapTitle">Security<span> events by IP</span></h2>
         <small id="mapTotals" role="status">Loading sources…</small>
         <button id="unmapped" hidden></button>
+        <button id="toggleSources" aria-controls="mapSources" aria-expanded="true" hidden>Hide IPs</button>
+        <button id="expandMap" aria-haspopup="dialog" aria-controls="mapPreview">Expand map</button>
       </div>
       <div class="mapLayout">
         <div class="mapFrame">
@@ -66,7 +68,7 @@
           </div>
           <small id="mapState">Loading map…</small>
         </div>
-        <div class="sources">
+        <div class="sources" id="mapSources">
           <div class="bar"><h2 id="sourceTitle">All sources</h2><button id="showAll" hidden>Show all</button></div>
           <div id="sourceList"></div>
         </div>
@@ -76,6 +78,7 @@
         <small>Approximate locations · <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a> · <a href="https://db-ip.com/" rel="noreferrer">DB-IP</a></small>
       </div>
     </section>
+    <dialog id="mapPreview" aria-labelledby="mapTitle"></dialog>
     <form id="requestFilters" hidden>
       <span id="requestScope"></span>
       <input name="ip" aria-label="Source IP" placeholder="Source IP" maxlength="64">
