@@ -3,6 +3,8 @@ import {createHash} from 'node:crypto'
 import {clientInfo} from './client.js'
 
 const day=86400000
+// Socket violations are logged after the successful HTTP 101 upgrade.
+const bad="(status=0 OR status>=400 OR (status=101 AND kind<>''))"
 const headers=['host','user-agent','referer','origin','accept','accept-language','accept-encoding',
   'content-type','content-encoding','cache-control','range','upgrade','sec-websocket-version',
   'sec-fetch-site','sec-fetch-mode','sec-fetch-dest','sec-fetch-user','sec-ch-ua','sec-ch-ua-mobile',
@@ -68,7 +70,7 @@ export function requestLog(path,now,retentionDays){
   const addContext=db.prepare('INSERT INTO contexts(day,digest,info) VALUES(?,?,?)')
   const add=db.prepare('INSERT INTO requests VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?)')
   const pending=[]
-  let bytes=0,skipped=0,lastClean=-Infinity
+  let bytes=0,skipped=0,lastClean=-Infinity,mapCache
   function save(row){
     if(pending.length>=5000||bytes>8*1024*1024){skipped++;return}
     pending.push(row)
@@ -100,6 +102,7 @@ export function requestLog(path,now,retentionDays){
         // Delete in batches to keep the game loop responsive.
         const cutoff=t-day*retentionDays
         const n=db.prepare('DELETE FROM requests WHERE id IN (SELECT id FROM requests WHERE t<? LIMIT 5000)').run(cutoff).changes
+        if(n)mapCache=undefined
         if(n<5000)db.prepare('DELETE FROM contexts WHERE day<?').run(Math.floor(cutoff/day))
         lastClean=t
       }
@@ -124,27 +127,61 @@ export function requestLog(path,now,retentionDays){
       skipped+=pending.length
     }finally{pending.length=bytes=0}
   }
+  // Keep one filtered snapshot. During dashboard polling only group new rows.
+  // The page cursor never limits the map.
+  const latest=db.prepare('SELECT coalesce(max(id),0) id FROM requests')
+  function sources(condition,bindings){
+    const key=JSON.stringify([condition,bindings])
+    if(mapCache?.key!==key)mapCache={key,id:0,ips:new Map()}
+    const {id,ips}=mapCache
+    const end=latest.get().id
+    if(end>id){
+      const groups=db.prepare(`SELECT source,count(*) count,sum(${bad}) bad,min(t) first,max(t) last
+        FROM requests r WHERE r.id>? ${condition} GROUP BY source`)
+      for(const row of groups.iterate(id,...bindings)){
+        const old=ips.get(row.source)
+        if(!old)ips.set(row.source,row)
+        else{
+          old.count+=row.count
+          old.bad+=row.bad
+          old.first=Math.min(old.first,row.first)
+          old.last=Math.max(old.last,row.last)
+        }
+      }
+      mapCache.id=end
+    }
+    return Array.from(ips.values(),row=>({...row})).sort((a,b)=>b.count-a.count||b.last-a.last)
+  }
   function list(params,exclude=null){
     flush()
     const terms=[],bindings=[]
     function where(sql,...args){terms.push(sql);bindings.push(...args)}
     const ip=params.get('ip'),status=Number(params.get('status')),minute=Number(params.get('minute'))
     const before=Number(params.get('before')),route=params.get('path'),kind=params.get('kind')
+    const outcome=params.get('outcome'),days=Number(params.get('days'))
+    if(outcome==='good')where('NOT '+bad)
+    if(outcome==='bad')where(bad)
     if(ip)where('source=?',ip)
     if(exclude)where('source<>?',exclude)
     if(status)where('status=?',status)
     if(minute)where('t>=? AND t<?',minute,minute+60000)
+    else if([1,7,30,90].includes(days)){
+      const span=days===1?day/24:day
+      where('t>=?',Math.floor(now()/span)*span+span-days*day)
+    }
     if(kind)where('kind=?',kind)
     if(route)where('instr(target,?)>0',route.slice(0,256))
-    if(before)where('r.id<?',before)
-    if(!params.has('all'))where("target NOT GLOB '/admin*' AND target NOT IN ('/api/lobby/pulse','/api/version') AND NOT (method='HEAD' AND target='/') OR kind<>'' OR status>=400")
-    const sql='SELECT r.*,c.info FROM requests r JOIN contexts c ON c.id=r.context '+
-      (terms.length?'WHERE '+terms.map(x=>'('+x+')').join(' AND '):'')+' ORDER BY r.id DESC LIMIT 26'
+    if(!params.has('all'))where("target NOT GLOB '/admin*' AND target NOT IN ('/api/lobby/pulse','/api/version') AND NOT (method='HEAD' AND target='/') OR kind<>'' OR "+bad)
+    const condition=terms.map(term=>' AND ('+term+')').join('')
+    const map=params.get('map')==='1'?sources(condition,bindings):undefined
+    if(before)bindings.push(before)
+    const sql=`SELECT r.*,c.info,${bad} AS bad FROM requests r JOIN contexts c ON c.id=r.context
+      WHERE 1 ${condition} ${before?'AND r.id<?':''} ORDER BY r.id DESC LIMIT 26`
     const rows=db.prepare(sql).all(...bindings).map(({info,context,...row})=>{
       const headers=JSON.parse(info)
       return {...row,headers,...clientInfo(headers['user-agent'])}
     })
-    return {rows,skipped}
+    return {rows,skipped,sources:map}
   }
   return {begin,flush,list,close(){flush();db.close()}}
 }

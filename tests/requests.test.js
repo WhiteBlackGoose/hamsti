@@ -44,6 +44,41 @@ test('request details have stable pagination, separate header storage, filters a
   log.close()
 })
 
+test('request map counts all matching rows across pages, updates and exclusions',t=>{
+  let time=1750000020000
+  const log=requestLog(':memory:',()=>time,100)
+  t.after(()=>log.close())
+  const a='192.0.2.1',b='2001:db8::1'
+  const write=(source,status,url='/',kind='')=>log.begin({url,method:'GET',headers:{}},source)(status,kind)
+  const read=(query={},ip)=>log.list(new URLSearchParams({map:1,...query}),ip)
+  const counts=report=>report.sources.map(({source,count,bad})=>[source,count,bad])
+  write(b,302)
+  time+=2*86400000
+  for(let i=0;i<30;i++)write(a,200)
+  write(a,404,'/missing','Unknown path')
+  write(a,200,'/api/version')
+  write(b,101,'/live')
+  write(b,101,'/live','Socket auth rejected')
+  write(b,0,'/live','Connection limit')
+  write(b,499)
+  const first=read()
+  assert.equal(first.rows.length,26)
+  assert.deepEqual(counts(first),[[a,31,1],[b,5,3]])
+  const next=read({before:first.rows[24].id})
+  assert.equal(next.rows.length,11)
+  assert.deepEqual(next.sources,first.sources)
+  write(a,500)
+  assert.deepEqual(counts(read()),[[a,32,2],[b,5,3]])
+  assert.deepEqual(counts(read({outcome:'bad'})),[[b,3,3],[a,2,2]])
+  assert.deepEqual(counts(read({outcome:'good',days:1})),[[a,30,0],[b,1,0]])
+  assert.deepEqual(counts(read({outcome:'both',all:1},b)),[[a,33,2]])
+  assert.deepEqual(counts(read({outcome:'bad',path:'/live',status:101,ip:b})),[[b,1,1]])
+  assert.deepEqual(counts(read({minute:time,kind:'Unknown path'})),[[a,1,1]])
+  assert.deepEqual(counts(read({status:404,outcome:'good'})),[])
+  time+=101*86400000
+  assert.deepEqual(read().sources,[])
+})
+
 test('owner can trace an event to HTTP and socket details without storing credentials or bodies',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'hamsti-requests-'))
   const config=join(dir,'admin.json')

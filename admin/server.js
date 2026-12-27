@@ -102,6 +102,7 @@ export function dashboard(config,origin,readBody){
     if(path==='/admin/requests'){
       const log=stats.requests.list(params,exclude)
       enrich(log.rows)
+      if(log.sources)enrich(log.sources,true)
       return send(200,JSON.stringify(log),'application/json')
     }
     const offset=name=>Math.max(0,Math.min(50000000,parseInt(params.get(name),10)||0))

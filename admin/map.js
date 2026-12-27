@@ -1,16 +1,18 @@
 // Country outlines are local Natural Earth vectors. Source coordinates come
 // exclusively from the authenticated dashboard response.
-const securityMap=(()=>{
+const trafficMap=(()=>{
   const world=el('world'),canvas=world.querySelector('canvas'),ctx=canvas.getContext('2d')
   const markers=el('markers'),list=el('sourceList')
   const preview=el('mapPreview'),expand=el('expandMap'),panel=el('securityMap')
   const toggle=el('toggleSources'),sidebar=el('mapSources')
   const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
   const total=rows=>rows.reduce((n,r)=>n+r.count,0)
+  const failures=rows=>rows.reduce((n,r)=>n+r.bad,0)
+  const tone=(count,bad)=>bad===0?'good':bad===count?'warn':'mixed'
   const amount=(n,unit)=>fmt(n)+' '+unit+(n===1?'':'s')
   const located=r=>r.lat!=null&&r.lon!=null
   const compact=new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1})
-  let countries,loading=false,sources=[],selection=null,signature,limit=25
+  let countries,loading=false,sources=[],selection=null,signature,limit=25,requestsMode
   let width,height,scale,cx=0,cy=-5,zoom=1,frame,drag
   const px=x=>(x-cx)*scale+width/2
   const py=y=>(y-cy)*scale+height/2
@@ -39,7 +41,19 @@ const securityMap=(()=>{
     if(!panel.hidden)expand.focus({preventScroll:true})
   }
 
-  async function load(){
+  async function load(requests){
+    if(requestsMode!==requests){
+      requestsMode=requests
+      signature=undefined
+      sources=[]
+      cx=0;cy=-5;zoom=1
+      el('mapTitle').replaceChildren(requests?'Requests':'Security',node('span',requests?' by IP':' events by IP'))
+      el('requestOptions').hidden=el('requestLegend').hidden=!requests
+      el('mapHint').hidden=requests
+      el('unmapped').hidden=true
+      text('mapTotals','Loading sources…')
+      select(null)
+    }
     redraw()
     if(countries||loading)return
     loading=true
@@ -50,20 +64,28 @@ const securityMap=(()=>{
       el('mapState').hidden=true
       redraw()
     }catch{
-      text('mapState','Could not load map. Reopen Security to retry.')
+      text('mapState','Could not load map. Reopen this tab to retry.')
     }finally{loading=false}
   }
 
   function update(rows){
     const period=el('range').selectedOptions[0]
-    const key=period.value+JSON.stringify(rows)
+    const key=JSON.stringify([period.value,filters.get('minute'),rows])
+    const unknown=total(rows.filter(r=>!located(r)))
+    const count=rows.filter(r=>r.source!=='Multiple').length
+    const summary=[]
+    if(requestsMode){
+      if(filters.has('minute'))summary.push(stamp(Number(filters.get('minute'))))
+      const count=total(rows),bad=failures(rows)
+      summary.push(amount(count,'request'),fmt(count-bad)+' good',fmt(bad)+' bad')
+    }else{
+      const range=Number(period.value)>data.retentionDays?'Last '+data.retentionDays+' days':period.text
+      summary.push(range,amount(total(rows),'event'))
+    }
+    text('mapTotals',[...summary,amount(count,'IP')].join(' · '))
     if(key===signature)return
     signature=key
     sources=rows
-    const unknown=total(rows.filter(r=>!located(r)))
-    const count=rows.filter(r=>r.source!=='Multiple').length
-    const range=Number(period.value)>data.retentionDays?'Last '+data.retentionDays+' days':period.text
-    text('mapTotals',[range,amount(total(rows),'event'),amount(count,'IP')].join(' · '))
     el('unmapped').hidden=!unknown
     text('unmapped',fmt(unknown)+' unmapped')
     if(selection&&!rows.some(matches))selection=null
@@ -87,13 +109,17 @@ const securityMap=(()=>{
     el('showAll').hidden=!selection
     const scroll=list.scrollTop
     list.replaceChildren()
-    if(!rows.length)list.append(node('div','No security events in this period.','empty'))
+    if(!rows.length)list.append(node('div',requestsMode?'No matching requests.':'No security events in this period.','empty'))
     for(const row of rows.slice(0,limit)){
       const item=node('article'),head=node('div',undefined,'bar')
       head.append(node('code',row.source==='Multiple'?'Overflow':row.source),node('span',fmt(row.count),'badge'))
-      const kinds=row.kinds.map(k=>k.kind+' × '+fmt(k.count)).join(' · ')
+      const kinds=node('div',undefined,'kinds')
+      if(requestsMode){
+        head.lastChild.classList.add(tone(row.count,row.bad))
+        kinds.append(node('span',fmt(row.count-row.bad)+' good','good'),' · ',node('span',fmt(row.bad)+' bad','warn'))
+      }else kinds.textContent=row.kinds.map(k=>k.kind+' × '+fmt(k.count)).join(' · ')
       const times=stamp(row.first)+(row.last!==row.first?' – '+stamp(row.last):'')
-      item.append(head,node('small',row.location||'No individual IP recorded'),node('div',kinds,'kinds'),node('small',times))
+      item.append(head,node('small',row.location||'No individual IP recorded'),kinds,node('small',times))
       const actions=node('div',undefined,'bar')
       if(located(row)){
         const locate=node('button','Locate')
@@ -107,11 +133,13 @@ const securityMap=(()=>{
         actions.append(locate)
       }
       if(row.source!=='Multiple'){
-        const requests=node('button','All requests')
+        const requests=node('button',requestsMode?'Filter by IP':'All requests')
         requests.onclick=()=>{
           if(preview.open)preview.close()
-          queryRequests(new URLSearchParams({ip:row.source,all:'1'}))
-          form.scrollIntoView({block:'nearest'})
+          const query=new URLSearchParams(requestsMode?filters:{all:'1'})
+          query.set('ip',row.source)
+          queryRequests(query,!requestsMode)
+          form.scrollIntoView({block:'start'})
         }
         actions.append(requests)
       }
@@ -182,7 +210,13 @@ const securityMap=(()=>{
       button.style.width=size+'px'
       button.style.left=x+'px'
       button.style.top=y+'px'
-      button.title=[amount(count,'event'),amount(rows.length,'IP'),...new Set(rows.slice(0,3).map(r=>r.location))].join(' · ')
+      const summary=[amount(count,requestsMode?'request':'event'),amount(rows.length,'IP')]
+      if(requestsMode){
+        const bad=failures(rows)
+        button.classList.add(tone(count,bad))
+        summary.push(fmt(count-bad)+' good',fmt(bad)+' bad')
+      }
+      button.title=[...summary,...new Set(rows.slice(0,3).map(r=>r.location))].join(' · ')
       button.setAttribute('aria-label',button.title)
       button.setAttribute('aria-pressed',String(!!selection&&rows.some(matches)))
       button.onclick=()=>{
@@ -321,5 +355,5 @@ const securityMap=(()=>{
     e.preventDefault()
   }
   new ResizeObserver(redraw).observe(world)
-  return {load,update}
+  return {load,update,clearSelection:()=>select(null)}
 })()

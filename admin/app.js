@@ -107,6 +107,7 @@ el('confirmClose').onclick=async()=>{
 }
 let filters=new URLSearchParams(),pages=[0],logRequest=0
 const form=el('requestFilters')
+const requestDays=el('requestDays'),outcome=el('outcome')
 const excludeMe=el('excludeMe')
 const preference='hamsti.admin.excludeMe'
 try{excludeMe.checked=localStorage.getItem(preference)==='1'}catch{}
@@ -115,6 +116,10 @@ excludeMe.onchange=()=>{
   offsets.security=offsets.connections=0
   pages=[0]
   refresh()
+}
+requestDays.onchange=outcome.onchange=()=>{
+  pages=[0]
+  loadRequests(true)
 }
 const exactTime=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})
 const statusLabel=row=>row.status===0?'Dropped':row.status===499?'Aborted':String(row.status)
@@ -142,13 +147,18 @@ function details(row){
   dialog.showModal()
 }
 el('requestDialog').onclick=e=>{if(e.target===el('requestDialog'))el('requestDialog').close()}
-function queryRequests(params){
+function queryRequests(params,resetOptions=true){
   filters=params
   pages=[0]
+  if(resetOptions){
+    outcome.value='both'
+    requestDays.value='100'
+  }
   form.reset()
   for(const [key,value] of filters)if(form.elements.namedItem(key))form.elements.namedItem(key).value=value
   el('includeAll').checked=filters.has('all')
   const minute=filters.get('minute')
+  requestDays.hidden=!!minute
   text('requestScope',minute?[filters.get('kind')||'All requests',stamp(Number(minute)),filters.get('ip')].filter(Boolean).join(' · '):'')
   if(tab!=='requests')document.querySelector('[data-tab="requests"]').click()
   else loadRequests(true)
@@ -157,9 +167,12 @@ form.onsubmit=e=>{
   e.preventDefault()
   const query=new URLSearchParams(new FormData(form))
   for(const key of ['minute','kind'])if(filters.has(key))query.set(key,filters.get(key))
-  queryRequests(query)
+  queryRequests(query,false)
 }
-el('resetRequests').onclick=()=>queryRequests(new URLSearchParams())
+el('resetRequests').onclick=()=>{
+  trafficMap.clearSelection()
+  queryRequests(new URLSearchParams())
+}
 function countLink(e,security){
   if(e.source==='Multiple')return fmt(e.count)
   const button=node('button',fmt(e.count),'inspect')
@@ -179,20 +192,24 @@ async function loadRequests(reset=false){
     text('note','')
   }
   const query=new URLSearchParams(filters)
+  query.set('map','1')
+  query.set('outcome',outcome.value)
+  query.set('days',requestDays.value)
   if(excludeMe.checked)query.set('excludeMe','1')
   if(pages.at(-1))query.set('before',pages.at(-1))
   try{
     const response=await fetch('/admin/requests?'+query,{cache:'no-store',signal:AbortSignal.timeout(9000)})
     if(response.status===401){location.replace('/admin');return}
     if(!response.ok)throw Error()
-    const {rows,skipped}=await response.json()
+    const {rows,skipped,sources}=await response.json()
     if(id!==logRequest||tab!=='requests')return
+    trafficMap.update(sources)
     const records=el('records')
     const scroll=records.scrollLeft
     const list=rows.slice(0,25).map(row=>{
       const path=node('button',row.target,'path')
       path.onclick=()=>details(row)
-      const code=node('span',statusLabel(row),row.status>=400||!row.status?'warn':'good')
+      const code=node('span',statusLabel(row),row.bad?'warn':'good')
       return [pair(exactTime(row.t),row.elapsed/1000+' ms'),pair(row.method,code),pair(path,row.kind),address(row),client(row)]
     })
     records.replaceChildren(list.length?table(['Time','Method','Path · select for details','Source','Client'],list):
@@ -203,14 +220,17 @@ async function loadRequests(reset=false){
     el('next').disabled=rows.length<=25
     el('next').dataset.before=rows[24]?.id||''
     text('page','Page '+pages.length)
-    text('note','100 days · Sensitive query values are masked. Routine checks and admin traffic are hidden by default.'+
+    text('note','Sensitive query values are masked. Routine checks and admin traffic are hidden by default.'+
       (skipped?' Details skipped since restart: '+fmt(skipped):''))
   }catch{
-    if(id===logRequest&&tab==='requests')text('note','Could not load requests. Retrying…')
+    if(id===logRequest&&tab==='requests'){
+      text('note','Could not load requests. Retrying…')
+      text('mapTotals','Could not refresh map. Retrying…')
+    }
   }
 }
 function renderList(){
-  if(tab==='security'&&data.sources)securityMap.update(data.sources)
+  if(tab==='security'&&data.sources)trafficMap.update(data.sources)
   if(tab==='requests'){
     loadRequests()
     return
@@ -314,13 +334,14 @@ for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>{
   text('actionStatus','')
   for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b===button))
   form.hidden=tab!=='requests'
-  el('securityMap').hidden=tab!=='security'
+  const mapped=tab==='security'||tab==='requests'
+  el('securityMap').hidden=!mapped
   el('ipFilter').hidden=tab==='live'||tab==='history'
-  if(tab==='connections'||tab==='requests')form.before(el('ipFilter'))
-  if(tab==='security'){
+  if(tab==='connections')form.before(el('ipFilter'))
+  if(mapped){
     el('unmapped').before(el('ipFilter'))
-    securityMap.load()
-    refresh()
+    trafficMap.load(tab==='requests')
+    if(tab==='security')refresh()
   }
   if(tab==='requests')loadRequests(true)
   else if(data)renderList()

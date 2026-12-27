@@ -47,9 +47,28 @@
       <button data-tab="security" aria-pressed="false">Security</button>
       <button data-tab="requests" aria-pressed="false">Requests</button>
     </nav>
+    <form id="requestFilters" hidden>
+      <span id="requestScope"></span>
+      <input name="ip" aria-label="Source IP" placeholder="Source IP" maxlength="64">
+      <input name="path" aria-label="Path contains" placeholder="Path contains…" maxlength="256">
+      <input name="status" aria-label="HTTP status" placeholder="Status" type="number" min="100" max="599">
+      <label><input id="includeAll" name="all" value="1" type="checkbox"> Include routine traffic</label>
+      <button>Filter</button>
+      <button id="resetRequests" type="button">Clear</button>
+    </form>
     <section id="securityMap" aria-labelledby="mapTitle" hidden>
       <div class="bar mapHeading">
-        <h2 id="mapTitle">Security<span> events by IP</span></h2>
+        <h2 id="mapTitle">Security events by IP</h2>
+        <div class="bar" id="requestOptions" hidden>
+          <select id="requestDays" aria-label="Request period">
+            <option value="1">Last 24 hours</option><option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option><option value="90">Last 90 days</option>
+            <option value="100" selected>Last 100 days</option>
+          </select>
+          <select id="outcome" aria-label="Request outcome">
+            <option value="both">Both</option><option value="good">Only good</option><option value="bad">Only bad</option>
+          </select>
+        </div>
         <small id="mapTotals" role="status">Loading sources…</small>
         <label id="ipFilter" title="Hide traffic from your current IP in Security, Connections and Requests. Logs are still recorded.">
           <input type="checkbox" id="excludeMe" autocomplete="off"> Exclude my IP
@@ -77,20 +96,12 @@
         </div>
       </div>
       <div class="bar mapLegend">
-        <small>Numbers show events. Select a marker to see its IPs. Zoom to separate nearby locations.</small>
+        <small id="mapHint">Numbers show events. Select a marker to see its IPs. Zoom to separate nearby locations.</small>
+        <small id="requestLegend" hidden><b class="good">Good</b> · <b class="mixed">Mixed</b> · <b class="warn">Bad</b> includes HTTP errors, dropped requests and rejected socket actions.</small>
         <small>Approximate locations · <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a> · <a href="https://db-ip.com/" rel="noreferrer">DB-IP</a></small>
       </div>
     </section>
     <dialog id="mapPreview" aria-labelledby="mapTitle"></dialog>
-    <form id="requestFilters" hidden>
-      <span id="requestScope"></span>
-      <input name="ip" aria-label="Source IP" placeholder="Source IP" maxlength="64">
-      <input name="path" aria-label="Path contains" placeholder="Path contains…" maxlength="256">
-      <input name="status" aria-label="HTTP status" placeholder="Status" type="number" min="100" max="599">
-      <label><input id="includeAll" name="all" value="1" type="checkbox"> Include routine traffic</label>
-      <button>Filter</button>
-      <button id="resetRequests" type="button">Clear</button>
-    </form>
     <div id="actionStatus" role="status"></div>
     <div id="records"></div>
     <div class="bar foot"><small id="note"></small><div class="bar" id="pager" hidden>
