@@ -16,7 +16,7 @@ const trafficMap=(()=>{
     VPN:['Possible VPNs','#5464ae','M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6ZM12 12a2 2 0 1 1 .01 0v3'],
     Proxy:['Proxies','#96632a','M3 7h18l-4-4m4 14H3l4 4M10 12h4'],
     Hosting:['Hosting','#347496','M5 3h14q2 0 2 2v4q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm0 10h14q2 0 2 2v4q0 2-2 2H5q-2 0-2-2v-4q0-2 2-2ZM7 7h1m-1 10h1m4-10h5m-5 10h5'],
-    none:['No list match','#79766f','M22 12a10 10 0 1 1 0-.1ZM2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20Z']
+    none:['Other','#79766f','M22 12a10 10 0 1 1 0-.1ZM2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20Z']
   }
   function icon(type){
     const root=svg('svg',{viewBox:'0 0 24 24','aria-hidden':true})
@@ -216,7 +216,7 @@ const trafficMap=(()=>{
       return groupsFor(n,'type').map(type=>type+'|'+provider)
     }
     if(mode==='type')return n.matches.length?n.matches.map(m=>m.type):['none']
-    if(mode==='list')return n.matches.length?n.matches.map(m=>m.label):['No list match']
+    if(mode==='list')return n.matches.length?n.matches.map(m=>m.label):[categories.none[0]]
     const asn=n.asn?'AS'+n.asn:''
     if(mode==='asn')return [[asn,n.org].filter(Boolean).join(' · ')||'Unknown operator']
     const service=n.matches.find(m=>['Bot','Fetcher','Scanner','Relay','Proxy'].includes(m.type))
@@ -243,7 +243,7 @@ const trafficMap=(()=>{
     }else if(brand.startsWith('Cloudflare')){
       mark.textContent='CF'
       color='#c56016'
-    }else if(brand.startsWith('Unknown ')||brand==='No list match')return [icon('none'),categories.none[1]]
+    }else if(brand.startsWith('Unknown ')||brand===categories.none[0])return [icon('none'),categories.none[1]]
     return [mark,color]
   }
 

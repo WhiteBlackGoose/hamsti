@@ -184,7 +184,7 @@ function details(row){
   field('Source port',row.port)
   field('Location',row.location)
   field('Network',networkName(row))
-  field('Current IP matches',networkLabels(row).join(' · ')||'No list match')
+  field('Current IP matches',networkLabels(row).join(' · ')||'Other (no matching IP lists)')
   if(row.device==='Bot'||row.device==='Scanner')field('Reported by client',row.browser+' · unverified header')
   field('Reported client',[row.browser,row.device,row.os].filter(Boolean).join(' · '))
   field('Elapsed',row.elapsed/1000+' ms')
